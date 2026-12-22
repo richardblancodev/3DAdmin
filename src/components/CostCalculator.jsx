@@ -1,47 +1,59 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Plus, Save, SlidersHorizontal, Trash2 } from "lucide-react";
+import { ClipboardPlus, Plus, Save, SlidersHorizontal, Trash2 } from "lucide-react";
+import FilamentRowsEditor, {
+  createEmptyFilamentRow,
+} from "./FilamentRowsEditor";
+import PriceOverridePanel from "./PriceOverridePanel";
 import {
   getPrinters,
   getWorkshopSettings,
   saveWorkshopSettings,
 } from "../services/business";
 import {
-  calculateVatAmount,
+  calculateAdjustedPricing,
+  calculateMultiFilamentCost,
   defaultWorkshopSettings,
-  estimatePrintCost,
   formatCurrency,
+  getEffectiveVatRate,
+  nonNegativeNumber,
+  roundMoney,
 } from "../utils/business";
 
-function nonNegativeAmount(value) {
-  const amount = Number(value);
-  return Number.isFinite(amount) ? Math.max(0, amount) : 0;
-}
-
-export default function CostCalculator({ rolls }) {
+export default function CostCalculator({ rolls, onConvertToOrder }) {
   const [settings, setSettings] = useState(defaultWorkshopSettings);
   const [printers, setPrinters] = useState([]);
   const [settingsLoading, setSettingsLoading] = useState(true);
   const [settingsBusy, setSettingsBusy] = useState(false);
   const [settingsError, setSettingsError] = useState("");
   const [settingsNotice, setSettingsNotice] = useState("");
-  const [rollId, setRollId] = useState("");
+
   const [printerId, setPrinterId] = useState("");
-  const [grams, setGrams] = useState(50);
-  const [hours, setHours] = useState(2);
-  const [postProcessingHours, setPostProcessingHours] = useState(0);
-  const [quantity, setQuantity] = useState(1);
+  const [filamentRows, setFilamentRows] = useState(() => [
+    createEmptyFilamentRow(),
+  ]);
+  const [hours, setHours] = useState("2");
+  const [postProcessingHours, setPostProcessingHours] = useState("0");
+  const [quantity, setQuantity] = useState("1");
   const [includePackaging, setIncludePackaging] = useState(false);
   const [packagingCost, setPackagingCost] = useState("");
   const [otherExpenses, setOtherExpenses] = useState([]);
   const nextExpenseId = useRef(0);
+
   const [marginPercent, setMarginPercent] = useState(
-    defaultWorkshopSettings.default_margin_percent,
+    String(defaultWorkshopSettings.default_margin_percent),
   );
+  const marginTouchedRef = useRef(false);
+
+  const [overrideMode, setOverrideMode] = useState("none");
+  const [overrideValue, setOverrideValue] = useState("");
+
   useEffect(() => {
     Promise.all([getWorkshopSettings(), getPrinters()])
       .then(([value, nextPrinters]) => {
         setSettings(value);
-        setMarginPercent(value.default_margin_percent);
+        if (!marginTouchedRef.current) {
+          setMarginPercent(String(value.default_margin_percent));
+        }
         setPrinters(nextPrinters);
       })
       .catch((error) =>
@@ -53,61 +65,194 @@ export default function CostCalculator({ rolls }) {
       )
       .finally(() => setSettingsLoading(false));
   }, []);
-  const selectedRoll = rolls.find((roll) => roll.id === rollId);
+
   const selectedPrinter = printers.find((printer) => printer.id === printerId);
-  const effectiveSettings = selectedPrinter
-    ? {
-        ...settings,
-        printer_power_w: selectedPrinter.power_w,
-        machine_wear_per_hour: selectedPrinter.wear_per_hour,
-      }
-    : settings;
+  const effectiveSettings = useMemo(
+    () =>
+      selectedPrinter
+        ? {
+            ...settings,
+            printer_power_w: selectedPrinter.power_w,
+            machine_wear_per_hour: selectedPrinter.wear_per_hour,
+          }
+        : settings,
+    [selectedPrinter, settings],
+  );
+
+  const safeQuantity = Math.max(
+    1,
+    Math.floor(nonNegativeNumber(quantity) || 1),
+  );
+  const packagingCostPerUnit = includePackaging
+    ? nonNegativeNumber(packagingCost)
+    : 0;
+  const describedExpenses = otherExpenses.filter((expense) =>
+    expense.description.trim(),
+  );
+  const otherExpensesPerUnit = describedExpenses.reduce(
+    (total, expense) => total + nonNegativeNumber(expense.amount),
+    0,
+  );
+  const extraUnitCost = packagingCostPerUnit + otherExpensesPerUnit;
+
   const estimate = useMemo(
     () =>
-      estimatePrintCost(
-        selectedRoll,
-        grams,
+      calculateMultiFilamentCost({
+        filamentRows,
+        rolls,
         hours,
-        effectiveSettings,
+        settings: effectiveSettings,
         marginPercent,
         postProcessingHours,
-      ),
+        extraUnitCost,
+        quantity: safeQuantity,
+      }),
     [
-      selectedRoll,
-      grams,
+      filamentRows,
+      rolls,
       hours,
       effectiveSettings,
       marginPercent,
       postProcessingHours,
+      extraUnitCost,
+      safeQuantity,
     ],
   );
+
+  const vatRate = getEffectiveVatRate(effectiveSettings);
+  const pricing = useMemo(
+    () =>
+      calculateAdjustedPricing({
+        totalCost: estimate.totalCost,
+        suggestedSubtotal: estimate.totalSuggestedPrice,
+        mode: overrideMode,
+        value: overrideValue,
+        vatRate,
+        isVatResponsible: Boolean(effectiveSettings.is_vat_responsible),
+      }),
+    [
+      estimate.totalCost,
+      estimate.totalSuggestedPrice,
+      overrideMode,
+      overrideValue,
+      vatRate,
+      effectiveSettings.is_vat_responsible,
+    ],
+  );
+
+  const hasValidFilament = estimate.filamentBreakdown.some(
+    (item) => item.roll && item.gramsPerUnit > 0,
+  );
+
   const fmt = (amount) => formatCurrency(amount, settings.currency_code);
-  const packagingCostPerUnit = includePackaging
-    ? nonNegativeAmount(packagingCost)
-    : 0;
-  const describedExpenses = otherExpenses.filter(
-    (expense) => expense.description.trim(),
-  );
-  const otherExpensesPerUnit = describedExpenses.reduce(
-    (total, expense) => total + nonNegativeAmount(expense.amount),
-    0,
-  );
-  const unitCost =
-    estimate.totalCost + packagingCostPerUnit + otherExpensesPerUnit;
-  const unitSuggestedPrice = unitCost * (1 + marginPercent / 100);
-  const totalCost = unitCost * quantity;
-  const totalSuggestedPrice = unitSuggestedPrice * quantity;
-  const vatAmount = calculateVatAmount(totalSuggestedPrice, estimate.vatRate);
-  const totalPrice = totalSuggestedPrice + vatAmount;
+
+  function handleAddFilamentRow() {
+    const newRow = createEmptyFilamentRow();
+    setFilamentRows((current) => [...current, newRow]);
+  }
+
+  function handleUpdateFilamentRow(rowId, patch) {
+    setFilamentRows((current) =>
+      current.map((row) => (row.id === rowId ? { ...row, ...patch } : row)),
+    );
+  }
+
+  function handleRemoveFilamentRow(rowId) {
+    setFilamentRows((current) => current.filter((row) => row.id !== rowId));
+  }
+
+  function handleOverrideModeChange(nextMode) {
+    setOverrideMode(nextMode);
+    if (nextMode === "none") {
+      setOverrideValue("");
+    } else if (nextMode === "fixed") {
+      setOverrideValue(String(Math.round(pricing.finalSubtotal)));
+    } else if (nextMode === "amount") {
+      setOverrideValue(
+        String(Math.round(pricing.finalSubtotal - pricing.suggestedSubtotal)),
+      );
+    } else if (nextMode === "percent") {
+      setOverrideValue(
+        pricing.suggestedSubtotal > 0
+          ? String(
+              Number(
+                (
+                  ((pricing.finalSubtotal - pricing.suggestedSubtotal) /
+                    pricing.suggestedSubtotal) *
+                  100
+                ).toFixed(2),
+              ),
+            )
+          : "0",
+      );
+    }
+  }
+
+  function handleConvertToOrder() {
+    if (!onConvertToOrder) return;
+    const validFilaments = filamentRows
+      .filter(
+        (row) => row.filament_roll_id || nonNegativeNumber(row.grams_per_unit) > 0,
+      )
+      .map((row) => ({
+        filament_roll_id: row.filament_roll_id,
+        grams_per_unit:
+          nonNegativeNumber(row.grams_per_unit) > 0
+            ? String(nonNegativeNumber(row.grams_per_unit))
+            : "",
+      }));
+
+    const extraNotes = [
+      includePackaging && packagingCostPerUnit > 0
+        ? `Empaque: ${fmt(packagingCostPerUnit)}/pieza`
+        : "",
+      ...describedExpenses
+        .filter((e) => nonNegativeNumber(e.amount) > 0)
+        .map((e) => `${e.description.trim()}: ${fmt(nonNegativeNumber(e.amount))}/pieza`),
+    ].filter(Boolean);
+
+    onConvertToOrder({
+      printer_id: printerId,
+      filament_rows: validFilaments,
+      print_hours_per_unit: String(nonNegativeNumber(hours)),
+      post_processing_hours_per_unit: String(
+        nonNegativeNumber(postProcessingHours),
+      ),
+      quantity: safeQuantity,
+      margin_percent: String(nonNegativeNumber(marginPercent)),
+      extra_unit_cost: roundMoney(extraUnitCost),
+      extra_notes: extraNotes.join(" · "),
+      price_adjustment_mode: overrideMode,
+      price_adjustment_value: overrideMode === "none" ? "" : overrideValue,
+    });
+  }
+
   async function handleSettingsSubmit(event) {
     event.preventDefault();
     setSettingsBusy(true);
     setSettingsError("");
     setSettingsNotice("");
     try {
-      await saveWorkshopSettings(settings);
-      setMarginPercent(settings.default_margin_percent);
-      setSettingsNotice("Parámetros guardados.");
+      const sanitized = {
+        ...settings,
+        energy_rate_per_kwh: nonNegativeNumber(settings.energy_rate_per_kwh),
+        printer_power_w: nonNegativeNumber(settings.printer_power_w),
+        machine_wear_per_hour: nonNegativeNumber(settings.machine_wear_per_hour),
+        labor_rate_per_hour: nonNegativeNumber(settings.labor_rate_per_hour),
+        default_margin_percent: nonNegativeNumber(
+          settings.default_margin_percent,
+        ),
+      };
+      await saveWorkshopSettings(sanitized);
+      setSettings(sanitized);
+      if (!marginTouchedRef.current) {
+        setMarginPercent(String(sanitized.default_margin_percent));
+      }
+      setSettingsNotice(
+        marginTouchedRef.current
+          ? "Parámetros guardados. Se conservó el margen manual de esta cotización."
+          : "Parámetros guardados.",
+      );
     } catch (error) {
       setSettingsError(
         error instanceof Error
@@ -118,6 +263,7 @@ export default function CostCalculator({ rolls }) {
       setSettingsBusy(false);
     }
   }
+
   return (
     <section className="module-page">
       <div className="page-heading">
@@ -125,9 +271,20 @@ export default function CostCalculator({ rolls }) {
           <p className="eyebrow">PRECIO Y RENTABILIDAD</p>
           <h1>Costos de impresión</h1>
           <p className="muted">
-            Calcula material, energía y desgaste antes de cotizar.
+            Calcula proyectos mono o multicolor, gastos extra y ajusta el
+            precio final antes de crear el pedido.
           </p>
         </div>
+        {onConvertToOrder && (
+          <button
+            className="button primary"
+            onClick={handleConvertToOrder}
+            type="button"
+          >
+            <ClipboardPlus size={16} />
+            Convertir en pedido
+          </button>
+        )}
       </div>
       {settingsError && (
         <p className="message error" role="alert">
@@ -162,36 +319,23 @@ export default function CostCalculator({ rolls }) {
                   ))}
               </select>
             </label>
-            <label>
-              Bobina de filamento
-              <select
-                value={rollId}
-                onChange={(event) => setRollId(event.target.value)}
-              >
-                <option value="">Selecciona una bobina</option>
-                {rolls.map((roll) => (
-                  <option key={roll.id} value={roll.id}>
-                    {roll.brand} · {roll.material} · {roll.color}
-                  </option>
-                ))}
-              </select>
-            </label>
+
+            <FilamentRowsEditor
+              currencyCode={settings.currency_code}
+              onAddRow={handleAddFilamentRow}
+              onRemoveRow={handleRemoveFilamentRow}
+              onUpdateRow={handleUpdateFilamentRow}
+              quantity={safeQuantity}
+              rolls={rolls}
+              rows={filamentRows}
+            />
+
             <div className="field-grid">
               <label>
-                Material usado (g)
+                Tiempo de impresión / pieza (h)
                 <input
                   min="0"
-                  onChange={(event) => setGrams(Number(event.target.value))}
-                  step="0.1"
-                  type="number"
-                  value={grams}
-                />
-              </label>
-              <label>
-                Tiempo de impresión (h)
-                <input
-                  min="0"
-                  onChange={(event) => setHours(Number(event.target.value))}
+                  onChange={(event) => setHours(event.target.value)}
                   step="0.1"
                   type="number"
                   value={hours}
@@ -201,11 +345,7 @@ export default function CostCalculator({ rolls }) {
                 Número de piezas
                 <input
                   min="1"
-                  onChange={(event) =>
-                    setQuantity(
-                      Math.max(1, Math.floor(Number(event.target.value) || 1)),
-                    )
-                  }
+                  onChange={(event) => setQuantity(event.target.value)}
                   step="1"
                   type="number"
                   value={quantity}
@@ -216,7 +356,7 @@ export default function CostCalculator({ rolls }) {
                 <input
                   min="0"
                   onChange={(event) =>
-                    setPostProcessingHours(Number(event.target.value))
+                    setPostProcessingHours(event.target.value)
                   }
                   step="0.1"
                   type="number"
@@ -224,18 +364,20 @@ export default function CostCalculator({ rolls }) {
                 />
               </label>
               <label>
-                Margen de ganancia (%)
+                Margen de ganancia (% sobre costo)
                 <input
                   min="0"
-                  onChange={(event) =>
-                    setMarginPercent(Number(event.target.value))
-                  }
+                  onChange={(event) => {
+                    marginTouchedRef.current = true;
+                    setMarginPercent(event.target.value);
+                  }}
                   step="1"
                   type="number"
                   value={marginPercent}
                 />
               </label>
             </div>
+
             <div className="calculator-extra-costs">
               <label className="checkbox-field">
                 <input
@@ -262,7 +404,7 @@ export default function CostCalculator({ rolls }) {
               <div className="calculator-extra-heading">
                 <strong>Otros gastos por pieza</strong>
                 <button
-                  className="button secondary"
+                  className="button secondary compact-button"
                   onClick={() =>
                     setOtherExpenses((current) => [
                       ...current,
@@ -296,7 +438,7 @@ export default function CostCalculator({ rolls }) {
                               ),
                             )
                           }
-                          placeholder="Ej. Adhesivo, transporte…"
+                          placeholder="Ej. Adhesivo, transporte, argolla…"
                           value={expense.description}
                         />
                       </label>
@@ -338,38 +480,54 @@ export default function CostCalculator({ rolls }) {
                 </>
               )}
               <p className="muted">
-                Los gastos adicionales se aplican por pieza y solo se usan en
-                esta estimación.
+                Al convertir en pedido, los gastos adicionales se transfieren
+                como costo extra del pedido.
               </p>
             </div>
-            {!selectedRoll && (
+
+            {!hasValidFilament && (
               <p className="message info">
-                Selecciona una bobina para incluir el costo real del filamento.
+                Selecciona al menos una bobina y define sus gramos para incluir
+                el costo real del filamento.
               </p>
             )}
-            {settings.energy_rate_per_kwh === 0 && (
+            {nonNegativeNumber(settings.energy_rate_per_kwh) <= 0 && (
               <p className="message info">
                 Configura la tarifa de energía del taller para incluir el costo
                 eléctrico en la cotización.
               </p>
             )}
           </div>
+
           <div className="estimate-list">
             <div>
-              <span>Material</span>
-              <strong>{fmt(estimate.materialCost)}</strong>
+              <span>Material por pieza</span>
+              <strong>{fmt(estimate.materialCostPerUnit)}</strong>
+            </div>
+            {estimate.filamentBreakdown.filter((item) => item.roll && item.gramsPerUnit > 0)
+              .length > 1 &&
+              estimate.filamentBreakdown
+                .filter((item) => item.roll && item.gramsPerUnit > 0)
+                .map((item) => (
+                  <div className="estimate-subitem" key={item.id}>
+                    <span>
+                      ↳ {item.roll.brand} · {item.roll.material} ·{" "}
+                      {item.roll.color} ({item.gramsPerUnit} g)
+                    </span>
+                    <strong>{fmt(item.costPerUnit)}</strong>
+                  </div>
+                ))}
+            <div>
+              <span>Energía por pieza</span>
+              <strong>{fmt(estimate.energyCostPerUnit)}</strong>
             </div>
             <div>
-              <span>Energía</span>
-              <strong>{fmt(estimate.energyCost)}</strong>
+              <span>Desgaste de máquina por pieza</span>
+              <strong>{fmt(estimate.machineWearCostPerUnit)}</strong>
             </div>
             <div>
-              <span>Desgaste de máquina</span>
-              <strong>{fmt(estimate.machineWearCost)}</strong>
-            </div>
-            <div>
-              <span>Mano de obra / postprocesamiento</span>
-              <strong>{fmt(estimate.laborCost)}</strong>
+              <span>Mano de obra / postprocesamiento por pieza</span>
+              <strong>{fmt(estimate.laborCostPerUnit)}</strong>
             </div>
             {includePackaging && (
               <div>
@@ -380,43 +538,49 @@ export default function CostCalculator({ rolls }) {
             {describedExpenses.map((expense) => (
               <div key={expense.id}>
                 <span>{expense.description} por pieza</span>
-                <strong>{fmt(nonNegativeAmount(expense.amount))}</strong>
+                <strong>{fmt(nonNegativeNumber(expense.amount))}</strong>
               </div>
             ))}
             <div className="estimate-total">
               <span>Costo estimado por pieza</span>
-              <strong>{fmt(unitCost)}</strong>
+              <strong>{fmt(estimate.unitCost)}</strong>
             </div>
             <div className="estimate-total">
-              <span>Costo estimado · {quantity} piezas</span>
-              <strong>{fmt(totalCost)}</strong>
-            </div>
-            <div className="estimate-price">
               <span>
-                {settings.is_vat_responsible
-                  ? "Precio sugerido por pieza (sin IVA)"
-                  : "Precio sugerido por pieza"}
+                Costo estimado · {safeQuantity}{" "}
+                {safeQuantity === 1 ? "pieza" : "piezas"}
               </span>
-              <strong>{fmt(unitSuggestedPrice)}</strong>
+              <strong>{fmt(estimate.totalCost)}</strong>
             </div>
-            <div className="estimate-price">
-              <span>Subtotal sugerido · {quantity} piezas</span>
-              <strong>{fmt(totalSuggestedPrice)}</strong>
-            </div>
-            {settings.is_vat_responsible && (
-              <>
-                <div>
-                  <span>IVA ({(estimate.vatRate * 100).toFixed(2)}%)</span>
-                  <strong>{fmt(vatAmount)}</strong>
-                </div>
-                <div className="estimate-price">
-                  <span>Total sugerido con IVA · {quantity} piezas</span>
-                  <strong>{fmt(totalPrice)}</strong>
-                </div>
-              </>
+
+            <PriceOverridePanel
+              currencyCode={settings.currency_code}
+              isVatResponsible={Boolean(effectiveSettings.is_vat_responsible)}
+              mode={overrideMode}
+              onModeChange={handleOverrideModeChange}
+              onReset={() => {
+                setOverrideMode("none");
+                setOverrideValue("");
+              }}
+              onValueChange={setOverrideValue}
+              pricing={pricing}
+              totalCost={estimate.totalCost}
+              value={overrideValue}
+            />
+
+            {onConvertToOrder && (
+              <button
+                className="button primary full-width"
+                onClick={handleConvertToOrder}
+                type="button"
+              >
+                <ClipboardPlus size={16} />
+                Convertir este cálculo en pedido
+              </button>
             )}
           </div>
         </section>
+
         <section className="inventory-panel settings-panel">
           <div className="panel-heading">
             <div>
@@ -437,7 +601,7 @@ export default function CostCalculator({ rolls }) {
                 onChange={(event) =>
                   setSettings({
                     ...settings,
-                    energy_rate_per_kwh: Number(event.target.value),
+                    energy_rate_per_kwh: event.target.value,
                   })
                 }
                 step="1"
@@ -452,7 +616,7 @@ export default function CostCalculator({ rolls }) {
                 onChange={(event) =>
                   setSettings({
                     ...settings,
-                    printer_power_w: Number(event.target.value),
+                    printer_power_w: event.target.value,
                   })
                 }
                 step="1"
@@ -467,7 +631,7 @@ export default function CostCalculator({ rolls }) {
                 onChange={(event) =>
                   setSettings({
                     ...settings,
-                    machine_wear_per_hour: Number(event.target.value),
+                    machine_wear_per_hour: event.target.value,
                   })
                 }
                 step="1"
@@ -482,7 +646,7 @@ export default function CostCalculator({ rolls }) {
                 onChange={(event) =>
                   setSettings({
                     ...settings,
-                    labor_rate_per_hour: Number(event.target.value),
+                    labor_rate_per_hour: event.target.value,
                   })
                 }
                 step="1"
@@ -497,7 +661,7 @@ export default function CostCalculator({ rolls }) {
                 onChange={(event) =>
                   setSettings({
                     ...settings,
-                    default_margin_percent: Number(event.target.value),
+                    default_margin_percent: event.target.value,
                   })
                 }
                 step="1"

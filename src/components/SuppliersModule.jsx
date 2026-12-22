@@ -231,7 +231,7 @@ export default function SuppliersModule() {
               </thead>
               <tbody>
                 {suppliers.map((supplier) => (
-                  <tr>
+                  <tr key={supplier.id}>
                     <td>
                       <strong>{supplier.name}</strong>
                     </td>

@@ -142,28 +142,29 @@ export default function PaymentsModule() {
     for (const payment of payments)
       totals.set(
         payment.order_id,
-        (totals.get(payment.order_id) ?? 0) + payment.amount,
+        (totals.get(payment.order_id) ?? 0) + Number(payment.amount ?? 0),
       );
     for (const refund of refunds)
       totals.set(
         refund.order_id,
-        (totals.get(refund.order_id) ?? 0) - refund.amount,
+        (totals.get(refund.order_id) ?? 0) - Number(refund.amount ?? 0),
       );
     return totals;
   }, [payments, refunds]);
   const getPaid = (orderId) => paidByOrder.get(orderId) ?? 0;
   const totalCollected =
-    payments.reduce((total, payment) => total + payment.amount, 0) -
-    refunds.reduce((total, refund) => total + refund.amount, 0);
+    payments.reduce((total, payment) => total + Number(payment.amount ?? 0), 0) -
+    refunds.reduce((total, refund) => total + Number(refund.amount ?? 0), 0);
   const totalOutstanding = activeOrders.reduce(
-    (total, order) => total + Math.max(0, order.sale_price - getPaid(order.id)),
+    (total, order) =>
+      total + Math.max(0, Number(order.sale_price ?? 0) - getPaid(order.id)),
     0,
   );
   const outstandingOrders = activeOrders.filter(
-    (order) => order.sale_price - getPaid(order.id) > 0.005,
+    (order) => Number(order.sale_price ?? 0) - getPaid(order.id) > 0.005,
   );
   const visibleOrders = activeOrders.filter((order) => {
-    const isOutstanding = order.sale_price - getPaid(order.id) > 0.005;
+    const isOutstanding = Number(order.sale_price ?? 0) - getPaid(order.id) > 0.005;
     const matchesFilter = paymentFilter === "all" || isOutstanding;
     const matchesSearch = `${order.product_name} ${order.customer_name}`
       .toLowerCase()

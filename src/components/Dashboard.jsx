@@ -42,18 +42,25 @@ export default function Dashboard({ rolls, onNavigate }) {
   const activeOrders = orders.filter(
     (order) => order.status !== "delivered" && order.status !== "cancelled",
   ).length;
+  const deliveredOrderIds = new Set(
+    orders
+      .filter((order) => order.status === "delivered")
+      .map((order) => order.id),
+  );
   const deliveredRevenue =
     orders
       .filter((order) => order.status === "delivered")
-      .reduce((total, order) => total + order.sale_price, 0) -
+      .reduce((total, order) => total + Number(order.sale_price ?? 0), 0) -
     refunds.reduce(
       (total, refund) =>
-        refund.product_return_id ? total + refund.amount : total,
+        refund.product_return_id && deliveredOrderIds.has(refund.order_id)
+          ? total + Number(refund.amount ?? 0)
+          : total,
       0,
     );
   const fmt = (amount) => formatCurrency(amount, settings.currency_code);
   const remainingWeight = rolls.reduce(
-    (total, roll) => total + roll.remaining_weight_g,
+    (total, roll) => total + Number(roll.remaining_weight_g ?? 0),
     0,
   );
   return (
@@ -152,7 +159,7 @@ export default function Dashboard({ rolls, onNavigate }) {
               </thead>
               <tbody>
                 {orders.slice(0, 5).map((order) => (
-                  <tr>
+                  <tr key={order.id}>
                     <td>
                       <strong>{order.product_name}</strong>
                     </td>

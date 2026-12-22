@@ -164,7 +164,7 @@ export default function CatalogModule() {
               </thead>
               <tbody>
                 {products.map((product) => (
-                  <tr>
+                  <tr key={product.id}>
                     <td>
                       <div className="product-cell">
                         <span>
@@ -220,7 +220,7 @@ export default function CatalogModule() {
           className="modal-backdrop"
           role="presentation"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
+            if (event.target === event.currentTarget && !busy) {
               setShowForm(false);
               setEditing(null);
             }
@@ -354,9 +354,15 @@ export default function CatalogModule() {
                   />
                 </label>
               </div>
+              {errorMessage && (
+                <p className="message error" role="alert">
+                  {errorMessage}
+                </p>
+              )}
               <div className="form-actions">
                 <button
                   className="button secondary"
+                  disabled={busy}
                   onClick={() => {
                     setShowForm(false);
                     setEditing(null);

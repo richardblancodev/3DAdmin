@@ -25,6 +25,7 @@ export async function getAdministrativeReportData() {
   const client = requireSupabase();
   const [
     orders,
+    orderFilaments,
     payments,
     refunds,
     productReturns,
@@ -40,7 +41,12 @@ export async function getAdministrativeReportData() {
     getAllRows(
       client,
       "orders",
-      "id, customer_id, product_id, filament_roll_id, printer_id, customer_name, product_name, quantity, status, due_date, material_cost, energy_cost, machine_wear_cost, labor_cost, filament_grams_per_unit, print_hours_per_unit, post_processing_hours_per_unit, suggested_price, sale_price, sale_subtotal, vat_rate, vat_amount, fiscal_entity_type, is_vat_responsible, fiscal_tax_regime, fiscal_business_name, fiscal_tax_id, document_prefix, currency_code, created_at",
+      "id, customer_id, product_id, filament_roll_id, printer_id, customer_name, product_name, quantity, status, due_date, material_cost, energy_cost, machine_wear_cost, labor_cost, extra_cost, filament_grams_per_unit, print_hours_per_unit, post_processing_hours_per_unit, suggested_price, sale_price, sale_subtotal, vat_rate, vat_amount, price_adjustment_mode, price_adjustment_value, price_adjustment_amount, price_adjusted, fiscal_entity_type, is_vat_responsible, fiscal_tax_regime, fiscal_business_name, fiscal_tax_id, document_prefix, currency_code, created_at",
+    ),
+    getAllRows(
+      client,
+      "order_filaments",
+      "id, order_id, filament_roll_id, grams_per_unit, unit_cost_per_g, material_cost, sort_order, created_at, filament_rolls(brand, material, color)",
     ),
     getAllRows(
       client,
@@ -106,6 +112,17 @@ export async function getAdministrativeReportData() {
 
   return {
     orders,
+    orderFilaments: orderFilaments.map((item) => {
+      const roll = Array.isArray(item.filament_rolls)
+        ? item.filament_rolls[0]
+        : item.filament_rolls;
+      return {
+        ...item,
+        roll_label: roll
+          ? `${roll.brand} · ${roll.material} · ${roll.color}`
+          : "Bobina no disponible",
+      };
+    }),
     payments,
     refunds,
     productReturns,

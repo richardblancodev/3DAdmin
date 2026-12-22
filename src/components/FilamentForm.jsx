@@ -15,37 +15,48 @@ export default function FilamentForm({
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const weight = Number(form.get("initial_weight_g"));
-    const invoiceAmount = Number(form.get("purchase_total") || form.get("cost"));
+    const enteredCost = Number(form.get("cost"));
     const purchaseVatAmount = Number(form.get("purchase_vat_amount") || 0);
     const purchaseVatTreatment = String(
       form.get("purchase_vat_treatment") || "included_in_cost",
     );
-    const enteredCost = Number(form.get("cost"));
+    const invoiceAmount = enteredCost;
     if (
       !roll &&
-      (purchaseVatAmount < 0 ||
+      (!Number.isFinite(weight) ||
+        weight <= 0 ||
+        !Number.isFinite(enteredCost) ||
+        enteredCost < 0 ||
+        !Number.isFinite(purchaseVatAmount) ||
+        purchaseVatAmount < 0 ||
         purchaseVatAmount > invoiceAmount ||
         (purchaseVatTreatment === "deductible" &&
           purchaseVatAmount > enteredCost))
     ) {
       setErrorMessage(
-        "El IVA debe estar entre cero y el valor de compra; el costo neto no puede ser negativo.",
+        "Verifica el peso, el costo y el IVA: el IVA debe estar entre cero y el valor de compra, y el costo neto no puede ser negativo.",
       );
       return;
     }
+    const netCost =
+      !roll && purchaseVatTreatment === "deductible"
+        ? Math.round((enteredCost - purchaseVatAmount + Number.EPSILON) * 100) /
+          100
+        : Math.round((enteredCost + Number.EPSILON) * 100) / 100;
     const input = {
       brand: String(form.get("brand")).trim(),
       material: String(form.get("material")),
       color: String(form.get("color")).trim(),
       initial_weight_g: weight,
       remaining_weight_g: roll?.remaining_weight_g ?? weight,
-      cost:
-        !roll && purchaseVatTreatment === "deductible"
-          ? enteredCost - purchaseVatAmount
-          : enteredCost,
+      cost: netCost,
       supplier_id: String(form.get("supplier_id")) || null,
-      purchase_total: roll ? 0 : invoiceAmount,
-      purchase_vat_amount: roll ? 0 : purchaseVatAmount,
+      purchase_total: roll
+        ? 0
+        : Math.round((invoiceAmount + Number.EPSILON) * 100) / 100,
+      purchase_vat_amount: roll
+        ? 0
+        : Math.round((purchaseVatAmount + Number.EPSILON) * 100) / 100,
       purchase_vat_treatment: roll
         ? "included_in_cost"
         : purchaseVatTreatment,
@@ -70,7 +81,7 @@ export default function FilamentForm({
       className="modal-backdrop"
       role="presentation"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (event.target === event.currentTarget && !busy) onClose();
       }}
     >
       <section
@@ -110,7 +121,7 @@ export default function FilamentForm({
               Material
               <select defaultValue={roll?.material ?? "PLA"} name="material">
                 {materials.map((material) => (
-                  <option value={material}>
+                  <option key={material} value={material}>
                     {material === "OTHER" ? "Otro" : material}
                   </option>
                 ))}
@@ -154,7 +165,9 @@ export default function FilamentForm({
               <select defaultValue={roll?.supplier_id ?? ""} name="supplier_id">
                 <option value="">Sin proveedor</option>
                 {suppliers.map((supplier) => (
-                  <option value={supplier.id}>{supplier.name}</option>
+                  <option key={supplier.id} value={supplier.id}>
+                    {supplier.name}
+                  </option>
                 ))}
               </select>
             </label>

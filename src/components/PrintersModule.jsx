@@ -161,7 +161,7 @@ export default function PrintersModule() {
               </thead>
               <tbody>
                 {printers.map((printer) => (
-                  <tr>
+                  <tr key={printer.id}>
                     <td>
                       <div className="product-cell">
                         <span className="product-icon">
@@ -190,7 +190,9 @@ export default function PrintersModule() {
                         value={printer.status}
                       >
                         {Object.keys(statusLabels).map((status) => (
-                          <option value={status}>{statusLabels[status]}</option>
+                          <option key={status} value={status}>
+                            {statusLabels[status]}
+                          </option>
                         ))}
                       </select>
                     </td>
@@ -216,7 +218,7 @@ export default function PrintersModule() {
           className="modal-backdrop"
           role="presentation"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
+            if (event.target === event.currentTarget && !busy) {
               setShowForm(false);
               setEditing(null);
             }
@@ -309,9 +311,15 @@ export default function PrintersModule() {
                 <Wrench size={14} /> Se usa el consumo real estimado y costo de
                 desgaste de este equipo al cotizar.
               </p>
+              {errorMessage && (
+                <p className="message error" role="alert">
+                  {errorMessage}
+                </p>
+              )}
               <div className="form-actions">
                 <button
                   className="button secondary"
+                  disabled={busy}
                   onClick={() => {
                     setShowForm(false);
                     setEditing(null);

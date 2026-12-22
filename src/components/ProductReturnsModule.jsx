@@ -91,7 +91,7 @@ export default function ProductReturnsModule() {
     for (const refund of refunds)
       totals.set(
         refund.payment_id,
-        (totals.get(refund.payment_id) ?? 0) + refund.amount,
+        (totals.get(refund.payment_id) ?? 0) + Number(refund.amount ?? 0),
       );
     return totals;
   }, [refunds]);
@@ -101,7 +101,7 @@ export default function ProductReturnsModule() {
       if (!refund.product_return_id) continue;
       totals.set(
         refund.order_id,
-        (totals.get(refund.order_id) ?? 0) + refund.amount,
+        (totals.get(refund.order_id) ?? 0) + Number(refund.amount ?? 0),
       );
     }
     return totals;
@@ -123,20 +123,21 @@ export default function ProductReturnsModule() {
     (payment) =>
       payment.amount - (refundedByPayment.get(payment.id) ?? 0) > 0.005,
   );
-  const maxRefundForQuantity = selectedOrder
-    ? Math.max(
-        0,
-        Math.round(
-          (selectedOrder.sale_price *
-            ((returnedByOrder.get(selectedOrder.id) ?? 0) +
-              Number(returnQuantity)) *
-            100) /
-            selectedOrder.quantity,
-        ) /
-          100 -
-          (refundedByProductReturns.get(selectedOrder.id) ?? 0),
-      )
-    : 0;
+  const maxRefundForQuantity =
+    selectedOrder && Number(selectedOrder.quantity) > 0
+      ? Math.max(
+          0,
+          Math.round(
+            (Number(selectedOrder.sale_price ?? 0) *
+              ((returnedByOrder.get(selectedOrder.id) ?? 0) +
+                Math.max(1, Number(returnQuantity) || 1)) *
+              100) /
+              Number(selectedOrder.quantity),
+          ) /
+            100 -
+            (refundedByProductReturns.get(selectedOrder.id) ?? 0),
+        )
+      : 0;
   const fmt = (amount) => formatCurrency(amount, settings.currency_code);
 
   async function handleSubmit(event) {

@@ -40,7 +40,8 @@ export default function SettingsModule() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
-  const [notice, setNotice] = useState("");
+  const [preferencesNotice, setPreferencesNotice] = useState("");
+  const [fiscalNotice, setFiscalNotice] = useState("");
   useEffect(() => {
     getWorkshopSettings()
       .then(setSettings)
@@ -53,11 +54,12 @@ export default function SettingsModule() {
       )
       .finally(() => setLoading(false));
   }, []);
-  async function handleSubmit(event) {
+  async function handleSubmit(event, section) {
     event.preventDefault();
     setBusy(true);
     setErrorMessage("");
-    setNotice("");
+    if (section === "preferences") setPreferencesNotice("");
+    else setFiscalNotice("");
     try {
       const fiscalSettings = {
         ...settings,
@@ -77,7 +79,11 @@ export default function SettingsModule() {
       }
       await saveWorkshopSettings(fiscalSettings);
       setSettings(fiscalSettings);
-      setNotice("La configuración del taller se guardó correctamente.");
+      if (section === "preferences") {
+        setPreferencesNotice("Preferencias del taller guardadas.");
+      } else {
+        setFiscalNotice("Perfil fiscal guardado correctamente.");
+      }
     } catch (error) {
       setErrorMessage(
         error instanceof Error
@@ -120,7 +126,7 @@ export default function SettingsModule() {
         <form
           className="settings-form"
           onSubmit={(event) => {
-            void handleSubmit(event);
+            void handleSubmit(event, "preferences");
           }}
         >
           <label>
@@ -136,7 +142,9 @@ export default function SettingsModule() {
               value={settings.currency_code}
             >
               {supportedCurrencies.map(({ code, label }) => (
-                <option value={code}>{label}</option>
+                <option key={code} value={code}>
+                  {label}
+                </option>
               ))}
             </select>
           </label>
@@ -160,9 +168,9 @@ export default function SettingsModule() {
             La selección define el formato de importes en los módulos. No
             convierte valores existentes ni cambia el valor numérico guardado.
           </p>
-          {notice && (
+          {preferencesNotice && (
             <p className="message success" role="status">
-              {notice}
+              {preferencesNotice}
             </p>
           )}
           <button
@@ -191,7 +199,7 @@ export default function SettingsModule() {
         <form
           className="settings-form"
           onSubmit={(event) => {
-            void handleSubmit(event);
+            void handleSubmit(event, "fiscal");
           }}
         >
           <label>
@@ -305,9 +313,9 @@ export default function SettingsModule() {
             documentos internos y no son factura electrónica DIAN ni documento
             equivalente validado. El prefijo no es una numeración autorizada.
           </p>
-          {notice && (
+          {fiscalNotice && (
             <p className="message success" role="status">
-              {notice}
+              {fiscalNotice}
             </p>
           )}
           <button

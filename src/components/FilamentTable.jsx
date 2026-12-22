@@ -49,7 +49,7 @@ export default function FilamentTable({
                 ? (roll.remaining_weight_g / roll.initial_weight_g) * 100
                 : 0;
             return (
-              <tr>
+              <tr key={roll.id}>
                 <td>
                   <div className="product-cell">
                     <span className="product-icon">

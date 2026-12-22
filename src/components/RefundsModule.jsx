@@ -66,7 +66,7 @@ export default function RefundsModule() {
     for (const refund of refunds)
       totals.set(
         refund.payment_id,
-        (totals.get(refund.payment_id) ?? 0) + refund.amount,
+        (totals.get(refund.payment_id) ?? 0) + Number(refund.amount ?? 0),
       );
     return totals;
   }, [refunds]);
@@ -75,7 +75,7 @@ export default function RefundsModule() {
     return (
       order?.status !== "cancelled" &&
       order?.status !== "delivered" &&
-      payment.amount - (refundedByPayment.get(payment.id) ?? 0) > 0.005
+      Number(payment.amount ?? 0) - (refundedByPayment.get(payment.id) ?? 0) > 0.005
     );
   });
   const visiblePayments = refundablePayments.filter((payment) => {
@@ -85,7 +85,7 @@ export default function RefundsModule() {
       .includes(search.trim().toLowerCase());
   });
   const totalRefunded = refunds.reduce(
-    (total, refund) => total + refund.amount,
+    (total, refund) => total + Number(refund.amount ?? 0),
     0,
   );
   const fmt = (amount) => formatCurrency(amount, settings.currency_code);

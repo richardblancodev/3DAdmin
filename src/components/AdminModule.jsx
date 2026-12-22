@@ -31,13 +31,14 @@ export default function AdminModule({
         .select("id, name, created_at")
         .order("name");
       if (error) throw error;
-      setCompanies(data ?? []);
-      if (
-        !selectedCompanyId ||
-        !(data ?? []).some((company) => company.id === selectedCompanyId)
-      ) {
-        setSelectedCompanyId(activeCompanyId || "");
-      }
+      const list = data ?? [];
+      setCompanies(list);
+      setSelectedCompanyId((current) => {
+        if (current && list.some((company) => company.id === current)) {
+          return current;
+        }
+        return activeCompanyId || "";
+      });
     } catch (error) {
       setErrorMessage(
         error instanceof Error
@@ -47,7 +48,7 @@ export default function AdminModule({
     } finally {
       setLoading(false);
     }
-  }, [activeCompanyId, selectedCompanyId]);
+  }, [activeCompanyId]);
 
   useEffect(() => {
     void loadCompanies();

@@ -1,6 +1,6 @@
 # Esquema de Supabase
 
-El esquema se aplica en orden: [`20261019000000_create_inventory.sql`](../supabase/migrations/20261019000000_create_inventory.sql), [`20261019000001_multi_tenant_access.sql`](../supabase/migrations/20261019000001_multi_tenant_access.sql) y [`20261019000002_customer_privacy_consent.sql`](../supabase/migrations/20261019000002_customer_privacy_consent.sql). No copies claves privadas al repositorio.
+El esquema se aplica en orden: [`20261019000000_create_inventory.sql`](../supabase/migrations/20261019000000_create_inventory.sql), [`20261019000001_multi_tenant_access.sql`](../supabase/migrations/20261019000001_multi_tenant_access.sql), [`20261019000002_customer_privacy_consent.sql`](../supabase/migrations/20261019000002_customer_privacy_consent.sql) y [`20261221000000_multi_filament_and_price_override.sql`](../supabase/migrations/20261221000000_multi_filament_and_price_override.sql). No copies claves privadas al repositorio.
 
 ## Tablas
 
@@ -18,7 +18,8 @@ El esquema se aplica en orden: [`20261019000000_create_inventory.sql`](../supaba
 | `inventory_movements` | Historial de compras, consumo y ajustes de stock | `filament_roll_id` o `hardware_item_id`, `movement_type`, `quantity`, `purchase_total`, `purchase_vat_amount`, `purchase_vat_treatment` |
 | `workshop_settings` | Costos, moneda y perfil fiscal configurable por usuario | `labor_rate_per_hour`, `entity_type`, `is_vat_responsible`, `default_vat_rate`, `tax_regime`, `invoice_prefix`, `business_name`, `tax_id`, `currency_code` |
 | `customers` | Directorio de contactos autorizados por cliente | `name`, `email`, `phone`, `privacy_consent_status`, `privacy_consent_at`, `privacy_consent_method`, `privacy_notice_version` |
-| `orders` | Pedidos, costos y fotografía del perfil fiscal usado al cotizar | `customer_id`, `product_id`, `quantity`, costos de producción, `sale_subtotal`, `vat_rate`, `vat_amount`, `sale_price`, datos fiscales históricos |
+| `orders` | Pedidos, costos, ajuste manual de precio y fotografía del perfil fiscal usado al cotizar | `customer_id`, `product_id`, `quantity`, costos de producción, `extra_cost`, `suggested_price`, `price_adjustment_mode`, `price_adjustment_value`, `price_adjustment_amount`, `price_adjusted`, `sale_subtotal`, `vat_rate`, `vat_amount`, `sale_price`, datos fiscales históricos |
+| `order_filaments` | Filamentos (2 o más) asignados a cada pedido/cotización | `company_id`, `order_id`, `filament_roll_id`, `grams_per_unit`, `unit_cost_per_g`, `material_cost`, `sort_order` |
 | `order_payments` | Abonos asociados a pedidos | `order_id`, `amount`, `payment_method`, `notes`, `created_at` |
 | `order_refunds` | Reembolsos manuales asociados a un abono | `order_id`, `payment_id`, `product_return_id` (opcional), `amount`, `refund_method`, `notes`, `created_at` |
 | `order_product_returns` | Unidades devueltas de pedidos entregados | `order_id`, `quantity`, `item_condition`, `notes`, `created_at` |

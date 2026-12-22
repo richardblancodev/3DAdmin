@@ -4,6 +4,7 @@ import { getAdministrativeReportData } from "../services/reports";
 import {
   defaultWorkshopSettings,
   formatCurrency,
+  getLocalDateString,
 } from "../utils/business";
 
 const orderStatusLabels = {
@@ -67,7 +68,7 @@ function addSheet(XLSX, workbook, name, headers, rows, widths) {
 
 function isWithinDates(row, startDate, endDate) {
   if (!row.created_at) return true;
-  const date = row.created_at.slice(0, 10);
+  const date = getLocalDateString(row.created_at);
   return (!startDate || date >= startDate) && (!endDate || date <= endDate);
 }
 
@@ -96,6 +97,7 @@ function createReportSheets(
 ) {
   const {
     orders,
+    orderFilaments = [],
     payments,
     refunds,
     productReturns,
@@ -125,6 +127,7 @@ function createReportSheets(
   );
   const ordersById = new Map(orders.map((order) => [order.id, order]));
   const refundsByOrder = new Map();
+  const productRefundsByOrder = new Map();
   const refundedByPayment = new Map();
   const paidByOrder = new Map();
 
@@ -133,6 +136,12 @@ function createReportSheets(
       refund.order_id,
       (refundsByOrder.get(refund.order_id) ?? 0) + Number(refund.amount),
     );
+    if (refund.product_return_id) {
+      productRefundsByOrder.set(
+        refund.order_id,
+        (productRefundsByOrder.get(refund.order_id) ?? 0) + Number(refund.amount),
+      );
+    }
     refundedByPayment.set(
       refund.payment_id,
       (refundedByPayment.get(refund.payment_id) ?? 0) + Number(refund.amount),
@@ -190,12 +199,12 @@ function createReportSheets(
     );
   const netSalesBeforeVat = deliveredOrders.reduce(
     (total, order) =>
-      total + getNetSalesBeforeVat(order, refundsByOrder.get(order.id)),
+      total + getNetSalesBeforeVat(order, productRefundsByOrder.get(order.id)),
     0,
   );
   const outputVat = deliveredOrders.reduce((total, order) => {
     const vatRate = Number(order.vat_rate) || 0;
-    const refundAmount = Number(refundsByOrder.get(order.id)) || 0;
+    const refundAmount = Number(productRefundsByOrder.get(order.id)) || 0;
     const refundVat =
       vatRate > 0 ? cents((refundAmount * vatRate) / (1 + vatRate)) : 0;
     return total + Number(order.vat_amount || 0) - refundVat;
@@ -239,6 +248,15 @@ function createReportSheets(
   const orderRows = periodOrders.map((order) => {
     const refundedForOrder = refundsByOrder.get(order.id) ?? 0;
     const paidNet = paidByOrder.get(order.id) ?? 0;
+    const totalCost =
+      Number(order.material_cost ?? 0) +
+      Number(order.energy_cost ?? 0) +
+      Number(order.machine_wear_cost ?? 0) +
+      Number(order.labor_cost ?? 0) +
+      Number(order.extra_cost ?? 0);
+    const subtotal = Number(order.sale_subtotal ?? order.sale_price ?? 0);
+    const netProfit = cents(subtotal - totalCost);
+    const realMargin = totalCost > 0 ? cents((netProfit / totalCost) * 100) : 0;
     return [
       order.id,
       order.created_at,
@@ -251,14 +269,19 @@ function createReportSheets(
       order.energy_cost,
       order.machine_wear_cost,
       order.labor_cost ?? 0,
+      order.extra_cost ?? 0,
       order.suggested_price,
+      order.price_adjustment_mode ?? "none",
+      order.price_adjustment_amount ?? 0,
       order.sale_subtotal ?? order.sale_price,
+      netProfit,
+      realMargin,
       order.vat_rate ?? 0,
       order.vat_amount ?? 0,
       order.sale_price,
       refundedForOrder,
       Number(order.sale_price) - refundedForOrder,
-      getNetSalesBeforeVat(order, refundedForOrder),
+      getNetSalesBeforeVat(order, productRefundsByOrder.get(order.id)),
       paidNet,
       Math.max(0, Number(order.sale_price) - paidNet),
       order.is_vat_responsible ? "Sí" : "No",
@@ -279,8 +302,13 @@ function createReportSheets(
     "Costo energía",
     "Desgaste máquina",
     "Mano de obra",
-    "Precio sugerido",
-    "Subtotal",
+    "Costos extra",
+    "Precio sugerido original",
+    "Modo ajuste",
+    "Ajuste manual",
+    "Subtotal final",
+    "Ganancia neta",
+    "Margen real (%)",
     "Tarifa IVA",
     "IVA",
     "Total acordado",
@@ -355,9 +383,45 @@ function createReportSheets(
       orderHeaders,
       orderRows,
       [
-        38, 22, 22, 22, 26, 30, 12, 18, 18, 18, 18, 18, 18, 14, 18, 18, 18,
-        18, 18, 18, 18, 16, 25, 24, 12,
+        38, 22, 22, 22, 26, 30, 12, 18, 18, 18, 18, 18, 20, 14, 18, 18, 18,
+        16, 14, 18, 18, 18, 18, 18, 18, 18, 16, 25, 24, 12,
       ],
+    );
+    const periodOrderIds = new Set(periodOrders.map((order) => order.id));
+    const filamentRows = orderFilaments
+      .filter((item) => periodOrderIds.has(item.order_id))
+      .map((item) => {
+        const order = ordersById.get(item.order_id);
+        const qty = Number(order?.quantity ?? 1);
+        return [
+          item.order_id,
+          order?.customer_name ?? "",
+          order?.product_name ?? "",
+          item.roll_label,
+          Number(item.grams_per_unit ?? 0),
+          qty,
+          cents(Number(item.grams_per_unit ?? 0) * qty),
+          Number(item.unit_cost_per_g ?? 0),
+          Number(item.material_cost ?? 0),
+        ];
+      });
+    addSheet(
+      XLSX,
+      workbook,
+      "Filamentos por pedido",
+      [
+        "ID pedido",
+        "Cliente",
+        "Producto",
+        "Bobina",
+        "Gramos / unidad",
+        "Unidades",
+        "Gramos totales",
+        "Costo por gramo",
+        "Costo material",
+      ],
+      filamentRows,
+      [38, 26, 30, 36, 16, 12, 16, 16, 18],
     );
     addSheet(
       XLSX,
@@ -682,7 +746,7 @@ async function downloadWorkbook(data, startDate, endDate, reportType) {
   const XLSX = await import("xlsx");
   const workbook = XLSX.utils.book_new();
   createReportSheets(XLSX, workbook, data, startDate, endDate, reportType);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getLocalDateString();
   const fileNames = {
     full: "informe-administrativo-contable",
     accounting: "informe-contable",
@@ -752,11 +816,12 @@ export default function ReportsModule() {
     const delivered = periodData.orders.filter(
       (order) => order.status === "delivered",
     );
-    const refundsByOrder = new Map();
+    const productRefundsByOrder = new Map();
     for (const refund of data.refunds) {
-      refundsByOrder.set(
+      if (!refund.product_return_id) continue;
+      productRefundsByOrder.set(
         refund.order_id,
-        (refundsByOrder.get(refund.order_id) ?? 0) + Number(refund.amount),
+        (productRefundsByOrder.get(refund.order_id) ?? 0) + Number(refund.amount),
       );
     }
     const productRefunds = periodData.refunds
@@ -768,12 +833,12 @@ export default function ReportsModule() {
     );
     const netRevenue = delivered.reduce(
       (total, order) =>
-        total + getNetSalesBeforeVat(order, refundsByOrder.get(order.id)),
+        total + getNetSalesBeforeVat(order, productRefundsByOrder.get(order.id)),
       0,
     );
     const netVat = delivered.reduce((total, order) => {
       const rate = Number(order.vat_rate) || 0;
-      const refundAmount = Number(refundsByOrder.get(order.id)) || 0;
+      const refundAmount = Number(productRefundsByOrder.get(order.id)) || 0;
       const refundVat = rate > 0 ? cents((refundAmount * rate) / (1 + rate)) : 0;
       return total + Number(order.vat_amount || 0) - refundVat;
     }, 0);

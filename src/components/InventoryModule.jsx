@@ -54,10 +54,10 @@ export default function InventoryModule({
       ]);
       setHardware(items);
       setSettings(workshopSettings);
-      setPurchaseVatTreatment(
-        workshopSettings.is_vat_responsible
-          ? "deductible"
-          : "included_in_cost",
+      setPurchaseVatTreatment((current) =>
+        current === "deductible" && !workshopSettings.is_vat_responsible
+          ? "included_in_cost"
+          : current,
       );
       setSuppliers(supplierList);
     } catch (error) {
@@ -119,16 +119,34 @@ export default function InventoryModule({
       );
       return;
     }
+    const computedUnitCost =
+      !editingHardware && effectivePurchaseVatTreatment === "deductible"
+        ? quantity > 0
+          ? Math.round(
+              ((purchaseTotal - purchaseVatAmount) / quantity + Number.EPSILON) *
+                100,
+            ) / 100
+          : 0
+        : Number(form.get("cost"));
+    if (
+      !editingHardware &&
+      effectivePurchaseVatTreatment === "deductible" &&
+      (quantity <= 0 ||
+        Math.round(computedUnitCost * quantity * 100) !==
+          Math.round((purchaseTotal - purchaseVatAmount) * 100))
+    ) {
+      setErrorMessage(
+        "Con IVA descontable, (Total de factura - IVA) dividido por la cantidad debe dar un costo unitario exacto con máximo 2 decimales.",
+      );
+      return;
+    }
     const input = {
       name: String(form.get("name")).trim(),
       category: String(form.get("category")).trim(),
       quantity,
       unit: String(form.get("unit")).trim(),
       minimum_quantity: Number(form.get("minimum_quantity")),
-      cost:
-        !editingHardware && effectivePurchaseVatTreatment === "deductible"
-          ? (purchaseTotal - purchaseVatAmount) / quantity
-          : Number(form.get("cost")),
+      cost: computedUnitCost,
       notes: String(form.get("notes")).trim(),
       supplier_id: String(form.get("supplier_id")) || null,
       purchase_total: !editingHardware ? purchaseTotal : 0,
@@ -285,6 +303,7 @@ export default function InventoryModule({
           <button
             aria-selected={tab === item}
             className={tab === item ? "selected" : ""}
+            key={item}
             onClick={() => setTab(item)}
             role="tab"
             type="button"
@@ -365,7 +384,7 @@ export default function InventoryModule({
                   {hardware.map((item) => {
                     const lowStock = item.quantity <= item.minimum_quantity;
                     return (
-                      <tr>
+                      <tr key={item.id}>
                         <td>
                           <div className="product-cell">
                             <span className="product-icon">
@@ -453,7 +472,7 @@ export default function InventoryModule({
                 </thead>
                 <tbody>
                   {movements.map((movement) => (
-                    <tr>
+                    <tr key={movement.id}>
                       <td>
                         {new Date(movement.created_at).toLocaleString("es-CO")}
                       </td>
@@ -668,7 +687,9 @@ export default function InventoryModule({
                   >
                     <option value="">Sin proveedor</option>
                     {suppliers.map((supplier) => (
-                      <option value={supplier.id}>{supplier.name}</option>
+                      <option key={supplier.id} value={supplier.id}>
+                        {supplier.name}
+                      </option>
                     ))}
                   </select>
                 </label>
@@ -688,9 +709,15 @@ export default function InventoryModule({
                   guarda sin la parte de IVA que indiques.
                 </p>
               )}
+              {errorMessage && (
+                <p className="message error" role="alert">
+                  {errorMessage}
+                </p>
+              )}
               <div className="form-actions">
                 <button
                   className="button secondary"
+                  disabled={loading}
                   onClick={() => {
                     setShowHardwareForm(false);
                     setEditingHardware(null);
@@ -763,13 +790,13 @@ export default function InventoryModule({
                   <option value="">Selecciona un artículo</option>
                   {stockTarget === "filament"
                     ? rolls.map((roll) => (
-                        <option value={roll.id}>
+                        <option key={roll.id} value={roll.id}>
                           {roll.brand} · {roll.material} · {roll.color} (
                           {roll.remaining_weight_g} g)
                         </option>
                       ))
                     : hardware.map((item) => (
-                        <option value={item.id}>
+                        <option key={item.id} value={item.id}>
                           {item.name} ({item.quantity} {item.unit})
                         </option>
                       ))}
@@ -788,13 +815,15 @@ export default function InventoryModule({
                   <option value="adjustment">Ajuste de stock</option>
                 </select>
               </label>
-              <label>
-                Dirección del ajuste (solo ajuste)
-                <select defaultValue="add" name="adjustment_direction">
-                  <option value="add">Aumentar</option>
-                  <option value="subtract">Disminuir</option>
-                </select>
-              </label>
+              {movementType === "adjustment" && (
+                <label>
+                  Dirección del ajuste
+                  <select defaultValue="add" name="adjustment_direction">
+                    <option value="add">Aumentar</option>
+                    <option value="subtract">Disminuir</option>
+                  </select>
+                </label>
+              )}
               <label>
                 Cantidad
                 <input

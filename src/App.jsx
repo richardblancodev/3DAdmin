@@ -57,6 +57,7 @@ export default function App() {
   const [loadingRolls, setLoadingRolls] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [activeModule, setActiveModule] = useState("dashboard");
+  const [orderDraft, setOrderDraft] = useState(null);
   const companyRequestId = useRef(0);
 
   const refreshAccessContext = useCallback(async () => {
@@ -73,6 +74,7 @@ export default function App() {
     );
     companyRequestId.current += 1;
     setRolls([]);
+    setOrderDraft(null);
     return data;
   }, []);
   useEffect(() => {
@@ -502,9 +504,22 @@ export default function App() {
               rolls={rolls}
             />
           )}
-          {activeModule === "costs" && <CostCalculator rolls={rolls} />}
+          {activeModule === "costs" && (
+            <CostCalculator
+              onConvertToOrder={(draft) => {
+                setOrderDraft(draft);
+                setActiveModule("orders");
+              }}
+              rolls={rolls}
+            />
+          )}
           {activeModule === "orders" && (
-            <OrdersModule onInventoryUpdated={loadRolls} rolls={rolls} />
+            <OrdersModule
+              initialDraft={orderDraft}
+              onDraftConsumed={() => setOrderDraft(null)}
+              onInventoryUpdated={loadRolls}
+              rolls={rolls}
+            />
           )}
           {activeModule === "payments" && <PaymentsModule />}
           {activeModule === "refunds" && <RefundsModule />}

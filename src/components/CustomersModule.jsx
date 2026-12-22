@@ -216,7 +216,7 @@ export default function CustomersModule() {
           className="modal-backdrop"
           role="presentation"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setShowForm(false);
+            if (event.target === event.currentTarget && !busy) setShowForm(false);
           }}
         >
           <section
@@ -329,9 +329,15 @@ export default function CustomersModule() {
                   ))}
                 </select>
               </label>
+              {errorMessage && (
+                <p className="message error" role="alert">
+                  {errorMessage}
+                </p>
+              )}
               <div className="form-actions">
                 <button
                   className="button secondary"
+                  disabled={busy}
                   onClick={() => setShowForm(false)}
                   type="button"
                 >
