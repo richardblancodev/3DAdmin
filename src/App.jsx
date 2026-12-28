@@ -25,6 +25,7 @@ import CustomersModule from "./components/CustomersModule";
 import Dashboard from "./components/Dashboard";
 import FiscalModule from "./components/FiscalModule";
 import InventoryModule from "./components/InventoryModule";
+import LanguageSwitcher from "./components/LanguageSwitcher";
 import OrdersModule from "./components/OrdersModule";
 import PaymentsModule from "./components/PaymentsModule";
 import PasswordSetupForm from "./components/PasswordSetupForm";
@@ -34,6 +35,7 @@ import PrintersModule from "./components/PrintersModule";
 import ReportsModule from "./components/ReportsModule";
 import SettingsModule from "./components/SettingsModule";
 import SuppliersModule from "./components/SuppliersModule";
+import { useI18n } from "./i18n";
 import appLogo from "./image/3D Admin Logo.svg";
 import { isSupabaseConfigured, supabase } from "./lib/supabase";
 import { getFilamentRolls } from "./services/inventory";
@@ -46,6 +48,7 @@ function isPasswordSetupLink() {
 }
 
 export default function App() {
+  const { t } = useI18n();
   const [session, setSession] = useState(null);
   const [authLoading, setAuthLoading] = useState(isSupabaseConfigured);
   const [passwordSetupRequired, setPasswordSetupRequired] = useState(
@@ -244,24 +247,27 @@ export default function App() {
     return (
       <main className="loading-page">
         <span className="spinner" />
-        Verificando empresa y permisos…
+        {t("auth.checkingAccess")}
       </main>
     );
   if (!accessContext) {
     return (
       <main className="setup-page">
         <section className="setup-card">
-          <p className="eyebrow">ACCESO NO DISPONIBLE</p>
-          <h1>No se pudo validar tu empresa</h1>
+          <div className="auth-lang-row">
+            <LanguageSwitcher compact />
+          </div>
+          <p className="eyebrow">{t("auth.accessUnavailableEyebrow")}</p>
+          <h1>{t("auth.accessUnavailableTitle")}</h1>
           <p className="muted" role="alert">
-            {loadError || "Contacta al administrador de la plataforma."}
+            {loadError || t("auth.accessUnavailableFallback")}
           </p>
           <button
             className="button secondary"
             onClick={() => void handleSignOut()}
             type="button"
           >
-            Cerrar sesión
+            {t("common.signOut")}
           </button>
         </section>
       </main>
@@ -271,39 +277,39 @@ export default function App() {
     return (
       <main className="setup-page">
         <section className="setup-card">
-          <p className="eyebrow">EMPRESA PENDIENTE</p>
-          <h1>Tu cuenta aún no tiene una empresa asignada</h1>
-          <p className="muted">
-            Solicita al administrador de la plataforma que te invite a la
-            empresa correspondiente.
-          </p>
+          <div className="auth-lang-row">
+            <LanguageSwitcher compact />
+          </div>
+          <p className="eyebrow">{t("auth.pendingCompanyEyebrow")}</p>
+          <h1>{t("auth.pendingCompanyTitle")}</h1>
+          <p className="muted">{t("auth.pendingCompanyBody")}</p>
           <button
             className="button secondary"
             onClick={() => void handleSignOut()}
             type="button"
           >
-            Cerrar sesión
+            {t("common.signOut")}
           </button>
         </section>
       </main>
     );
   }
   const moduleTitles = {
-    dashboard: "Panel general",
-    inventory: "Inventario",
-    costs: "Costos de impresión",
-    orders: "Pedidos",
-    payments: "Pagos",
-    refunds: "Devoluciones",
-    productReturns: "Devoluciones de producto",
-    fiscal: "Cotizaciones y cuentas de cobro",
-    printers: "Impresoras",
-    catalog: "Catálogo",
-    customers: "Clientes",
-    suppliers: "Proveedores",
-    reports: "Reportes",
-    settings: "Configuración",
-    admin: "Empresas y usuarios",
+    dashboard: t("titles.dashboard"),
+    inventory: t("titles.inventory"),
+    costs: t("titles.costs"),
+    orders: t("titles.orders"),
+    payments: t("titles.payments"),
+    refunds: t("titles.refunds"),
+    productReturns: t("titles.productReturns"),
+    fiscal: t("titles.fiscal"),
+    printers: t("titles.printers"),
+    catalog: t("titles.catalog"),
+    customers: t("titles.customers"),
+    suppliers: t("titles.suppliers"),
+    reports: t("titles.reports"),
+    settings: t("titles.settings"),
+    admin: t("titles.admin"),
   };
   const activeRolls = rolls.filter((roll) => roll.status !== "archived");
   return (
@@ -312,8 +318,8 @@ export default function App() {
         <a className="sidebar-brand" href="#">
           <img alt="3D Admin" className="sidebar-brand-logo" src={appLogo} />
         </a>
-        <p className="nav-label">GESTIÓN</p>
-        <nav aria-label="Navegación principal">
+        <p className="nav-label">{t("nav.management")}</p>
+        <nav aria-label={t("nav.management")}>
           {accessContext.is_platform_admin && (
             <button
               className={`nav-link ${activeModule === "admin" ? "active" : ""}`}
@@ -321,7 +327,7 @@ export default function App() {
               type="button"
             >
               <Shield size={18} />
-              Administración global
+              {t("nav.admin")}
             </button>
           )}
           {accessContext.active_company_id && (
@@ -332,7 +338,7 @@ export default function App() {
             type="button"
           >
             <House size={18} />
-            Panel general
+            {t("nav.dashboard")}
           </button>
           <button
             className={`nav-link ${activeModule === "inventory" ? "active" : ""}`}
@@ -340,7 +346,7 @@ export default function App() {
             type="button"
           >
             <Layers3 size={18} />
-            Inventario
+            {t("nav.inventory")}
           </button>
           <button
             className={`nav-link ${activeModule === "costs" ? "active" : ""}`}
@@ -348,7 +354,7 @@ export default function App() {
             type="button"
           >
             <Calculator size={18} />
-            Costos
+            {t("nav.costs")}
           </button>
           <button
             className={`nav-link ${activeModule === "orders" ? "active" : ""}`}
@@ -356,7 +362,7 @@ export default function App() {
             type="button"
           >
             <ClipboardList size={18} />
-            Pedidos
+            {t("nav.orders")}
           </button>
           <button
             className={`nav-link ${activeModule === "payments" ? "active" : ""}`}
@@ -364,7 +370,7 @@ export default function App() {
             type="button"
           >
             <CreditCard size={18} />
-            Pagos
+            {t("nav.payments")}
           </button>
           <button
             className={`nav-link ${activeModule === "refunds" ? "active" : ""}`}
@@ -372,7 +378,7 @@ export default function App() {
             type="button"
           >
             <RotateCcw size={18} />
-            Devoluciones
+            {t("nav.refunds")}
           </button>
           <button
             className={`nav-link ${activeModule === "productReturns" ? "active" : ""}`}
@@ -380,7 +386,7 @@ export default function App() {
             type="button"
           >
             <RotateCcw size={18} />
-            Devolución de producto
+            {t("nav.productReturns")}
           </button>
           <button
             className={`nav-link ${activeModule === "printers" ? "active" : ""}`}
@@ -388,7 +394,7 @@ export default function App() {
             type="button"
           >
             <Printer size={18} />
-            Impresoras
+            {t("nav.printers")}
           </button>
           <button
             className={`nav-link ${activeModule === "catalog" ? "active" : ""}`}
@@ -396,7 +402,7 @@ export default function App() {
             type="button"
           >
             <BookOpen size={18} />
-            Catálogo
+            {t("nav.catalog")}
           </button>
           <button
             className={`nav-link ${activeModule === "customers" ? "active" : ""}`}
@@ -404,7 +410,7 @@ export default function App() {
             type="button"
           >
             <UserRound size={18} />
-            Clientes
+            {t("nav.customers")}
           </button>
           <button
             className={`nav-link ${activeModule === "suppliers" ? "active" : ""}`}
@@ -412,7 +418,7 @@ export default function App() {
             type="button"
           >
             <Building2 size={18} />
-            Proveedores
+            {t("nav.suppliers")}
           </button>
           <button
             className={`nav-link ${activeModule === "reports" ? "active" : ""}`}
@@ -420,7 +426,7 @@ export default function App() {
             type="button"
           >
             <ChartNoAxesCombined size={18} />
-            Reportes
+            {t("nav.reports")}
           </button>
           <button
             className={`nav-link ${activeModule === "fiscal" ? "active" : ""}`}
@@ -428,7 +434,7 @@ export default function App() {
             type="button"
           >
             <FileText size={18} />
-            Cotizaciones
+            {t("nav.fiscal")}
           </button>
             </>
           )}
@@ -436,7 +442,7 @@ export default function App() {
         <div className="sidebar-bottom">
           <span className="nav-link disabled">
             <CircleHelp size={18} />
-            Ayuda
+            {t("common.language")}
           </span>
           {accessContext.active_company_id && (
             <button
@@ -445,7 +451,7 @@ export default function App() {
               type="button"
             >
               <Settings2 size={18} />
-              Configuración
+              {t("nav.settings")}
             </button>
           )}
           <div className="account-row">
@@ -454,7 +460,7 @@ export default function App() {
             </span>
             <span className="account-email">{session.user.email}</span>
             <button
-              aria-label="Cerrar sesión"
+              aria-label={t("common.signOut")}
               className="icon-button"
               onClick={() => {
                 void handleSignOut();
@@ -468,11 +474,12 @@ export default function App() {
       <main className="main-content">
         <header className="topbar">
           <div>
-            <span className="breadcrumb">Taller</span>
+            <span className="breadcrumb">{t("common.workshop")}</span>
             <span className="breadcrumb-separator">/</span>
             <strong>{moduleTitles[activeModule]}</strong>
           </div>
           <div className="topbar-status">
+            <LanguageSwitcher compact />
             {accessContext.active_company_name && (
               <span className="active-company">
                 <Building2 size={15} />
@@ -481,7 +488,7 @@ export default function App() {
             )}
             <span className="status-indicator">
               <span />
-              Conectado
+              {t("common.connected")}
             </span>
           </div>
         </header>

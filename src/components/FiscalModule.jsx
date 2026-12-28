@@ -1,29 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { FileText, Printer } from "lucide-react";
+import { useI18n } from "../i18n";
 import { getWorkOrders, getWorkshopSettings } from "../services/business";
 import {
   defaultWorkshopSettings,
   formatCurrency,
+  getCurrencyLocale,
 } from "../utils/business";
-
-const statusLabels = {
-  pending: "Pendiente",
-  printing: "En impresión",
-  post_processing: "Post-procesamiento",
-  delivered: "Entregado",
-  cancelled: "Cancelado",
-};
-
-const entityLabels = {
-  NATURAL_PERSON: "Persona natural",
-  JURIDICAL_PERSON_SAS: "Persona jurídica (SAS)",
-};
-
-const taxRegimeLabels = {
-  NOT_APPLICABLE: "Sin especificar",
-  ORDINARY: "Régimen ordinario",
-  SIMPLE: "Régimen Simple de Tributación",
-};
 
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (character) => {
@@ -38,31 +21,43 @@ function escapeHtml(value) {
   });
 }
 
-function createQuotationHtml(order) {
+function createQuotationHtml(order, { lang, t, locale }) {
   const prefix = order.document_prefix || "COT";
   const orderReference = order.id.replaceAll("-", "").slice(-8).toUpperCase();
   const number = `${prefix}-${orderReference}`;
   const currency = order.currency_code || "COP";
-  const fmt = (amount) => formatCurrency(amount, currency);
+  const effectiveLocale = getCurrencyLocale(currency, locale);
+  const fmt = (amount) => formatCurrency(amount, currency, effectiveLocale);
   const subtotal = order.sale_subtotal ?? order.sale_price;
   const vatRate = order.vat_rate ?? 0;
   const vatAmount = order.vat_amount ?? 0;
+  const taxLabel = order.tax_label || "IVA";
   const businessName =
-    order.fiscal_business_name || "Taller de impresión 3D";
+    order.fiscal_business_name || t("common.appName");
   const taxId = order.fiscal_tax_id
-    ? `<p>Identificación: ${escapeHtml(order.fiscal_tax_id)}</p>`
+    ? `<p>${escapeHtml(t("fiscal.taxIdLabel"))}: ${escapeHtml(order.fiscal_tax_id)}</p>`
     : "";
-  const issueDate = new Date(order.created_at).toLocaleDateString("es-CO");
+  const issueDate = new Date(order.created_at).toLocaleDateString(effectiveLocale);
+  const entityLabel =
+    order.fiscal_entity_type === "JURIDICAL_PERSON_SAS"
+      ? t("settings.entityCompany")
+      : t("settings.entityNatural");
+  const regimeLabel =
+    order.fiscal_tax_regime === "ORDINARY"
+      ? t("settings.regimeOrdinary")
+      : order.fiscal_tax_regime === "SIMPLE"
+        ? t("settings.regimeSimple")
+        : t("settings.regimeNotApplicable");
   const vatLine = order.is_vat_responsible
-    ? `<tr><th>IVA (${(vatRate * 100).toFixed(2)}%)</th><td>${escapeHtml(fmt(vatAmount))}</td></tr>`
-    : `<tr><th>IVA</th><td>No discriminado según el perfil fiscal registrado</td></tr>`;
+    ? `<tr><th>${escapeHtml(taxLabel)} (${(vatRate * 100).toFixed(2)}%)</th><td>${escapeHtml(fmt(vatAmount))}</td></tr>`
+    : `<tr><th>${escapeHtml(taxLabel)}</th><td>${escapeHtml(t("fiscal.taxNotApplied"))}</td></tr>`;
 
   return `<!doctype html>
-<html lang="es-CO">
+<html lang="${escapeHtml(lang)}">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>${escapeHtml(number)} - Cotización</title>
+    <title>${escapeHtml(number)} - ${escapeHtml(t("fiscal.docTitle"))}</title>
     <style>
       body { color: #0f2137; font: 15px Arial, sans-serif; margin: 0 auto; max-width: 800px; padding: 48px 36px; }
       header { border-bottom: 2px solid #005691; margin-bottom: 28px; padding-bottom: 18px; }
@@ -83,32 +78,33 @@ function createQuotationHtml(order) {
     <header>
       <h1>${escapeHtml(businessName)}</h1>
       ${taxId}
-      <p class="muted">${escapeHtml(entityLabels[order.fiscal_entity_type] || entityLabels.NATURAL_PERSON)} · ${escapeHtml(taxRegimeLabels[order.fiscal_tax_regime] || taxRegimeLabels.NOT_APPLICABLE)}</p>
+      <p class="muted">${escapeHtml(entityLabel)} · ${escapeHtml(regimeLabel)}</p>
     </header>
-    <h2>Cotización / cuenta de cobro</h2>
-    <p><strong>Referencia interna:</strong> ${escapeHtml(number)}</p>
-    <p><strong>Fecha:</strong> ${escapeHtml(issueDate)}</p>
-    <p><strong>Cliente:</strong> ${escapeHtml(order.customer_name)}</p>
-    <p><strong>Pedido:</strong> ${escapeHtml(order.product_name)}</p>
-    <p><strong>Estado:</strong> ${escapeHtml(statusLabels[order.status] || order.status)}</p>
+    <h2>${escapeHtml(t("fiscal.docTitle"))}</h2>
+    <p><strong>${escapeHtml(t("fiscal.reference"))}:</strong> ${escapeHtml(number)}</p>
+    <p><strong>${escapeHtml(t("common.date"))}:</strong> ${escapeHtml(issueDate)}</p>
+    <p><strong>${escapeHtml(t("fiscal.customer"))}:</strong> ${escapeHtml(order.customer_name)}</p>
+    <p><strong>${escapeHtml(t("fiscal.order"))}:</strong> ${escapeHtml(order.product_name)}</p>
+    <p><strong>${escapeHtml(t("common.status"))}:</strong> ${escapeHtml(t(`statuses.${order.status}`) || order.status)}</p>
     <table>
-      <thead><tr><th>Concepto</th><th>Cantidad</th><th>Valor</th></tr></thead>
+      <thead><tr><th>${escapeHtml(t("fiscal.concept"))}</th><th>${escapeHtml(t("common.quantity"))}</th><th>${escapeHtml(t("fiscal.amount"))}</th></tr></thead>
       <tbody><tr><td>${escapeHtml(order.product_name)}</td><td>${escapeHtml(order.quantity)}</td><td>${escapeHtml(fmt(subtotal))}</td></tr></tbody>
     </table>
     <table class="totals">
       <tbody>
-        <tr><th>Subtotal</th><td>${escapeHtml(fmt(subtotal))}</td></tr>
+        <tr><th>${escapeHtml(t("common.subtotal"))}</th><td>${escapeHtml(fmt(subtotal))}</td></tr>
         ${vatLine}
-        <tr class="grand-total"><th>Total</th><td>${escapeHtml(fmt(order.sale_price))}</td></tr>
+        <tr class="grand-total"><th>${escapeHtml(t("common.total"))}</th><td>${escapeHtml(fmt(order.sale_price))}</td></tr>
       </tbody>
     </table>
-    <div class="banner">DOCUMENTO INTERNO — NO ES FACTURA ELECTRÓNICA DIAN NI DOCUMENTO EQUIVALENTE VALIDADO</div>
-    <footer>Esta impresión es una cotización o cuenta de cobro informativa. No acredita validación ante la DIAN, autorización de numeración, pago ni documento tributario. Verifica tus obligaciones y requisitos con tu contador.</footer>
+    <div class="banner">${escapeHtml(t("fiscal.banner"))}</div>
+    <footer>${escapeHtml(t("fiscal.footer"))}</footer>
   </body>
 </html>`;
 }
 
 export default function FiscalModule() {
+  const { lang, t } = useI18n();
   const [orders, setOrders] = useState([]);
   const [settings, setSettings] = useState(defaultWorkshopSettings);
   const [loading, setLoading] = useState(true);
@@ -128,12 +124,12 @@ export default function FiscalModule() {
       setErrorMessage(
         error instanceof Error
           ? error.message
-          : "No se pudieron cargar las cotizaciones.",
+          : t("settings.loadingError"),
       );
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     void refresh();
@@ -142,31 +138,31 @@ export default function FiscalModule() {
   function printQuotation(order) {
     const printWindow = window.open("", "_blank");
     if (!printWindow) {
-      setErrorMessage(
-        "El navegador bloqueó la ventana de impresión. Permite ventanas emergentes para generar el PDF.",
-      );
+      setErrorMessage(t("fiscal.popupBlocked"));
       return;
     }
     printWindow.opener = null;
     printWindow.document.open();
-    printWindow.document.write(createQuotationHtml(order));
+    printWindow.document.write(
+      createQuotationHtml(order, { lang, t, locale: settings.locale }),
+    );
     printWindow.document.close();
     printWindow.focus();
     printWindow.setTimeout(() => printWindow.print(), 250);
   }
 
-  const fmt = (amount) => formatCurrency(amount, settings.currency_code);
+  const fmt = (amount) =>
+    formatCurrency(amount, settings.currency_code, settings.locale);
+
+  const taxLabel = settings.tax_label || "IVA";
 
   return (
     <section className="module-page">
       <div className="page-heading">
         <div>
-          <p className="eyebrow">DOCUMENTOS COMERCIALES · COLOMBIA</p>
-          <h1>Cotizaciones y cuentas de cobro</h1>
-          <p className="muted">
-            Imprime o guarda en PDF un resumen con los valores fiscales
-            registrados al crear cada pedido.
-          </p>
+          <p className="eyebrow">{t("fiscal.eyebrow")}</p>
+          <h1>{t("fiscal.title")}</h1>
+          <p className="muted">{t("fiscal.subtitle", { taxLabel })}</p>
         </div>
         <button
           className="button secondary"
@@ -174,14 +170,9 @@ export default function FiscalModule() {
           onClick={() => void refresh()}
           type="button"
         >
-          Actualizar
+          {t("common.refresh")}
         </button>
       </div>
-      <p className="message info">
-        Estos documentos son internos. No constituyen factura electrónica DIAN,
-        documento equivalente validado ni numeración autorizada. El perfil
-        tributario no se activa solo por la fecha prevista de transición.
-      </p>
       {errorMessage && (
         <p className="message error" role="alert">
           {errorMessage}
@@ -193,35 +184,30 @@ export default function FiscalModule() {
             <span className="stat-icon purple">
               <FileText size={18} />
             </span>
-            <h2>Documentos por pedido</h2>
-            <p className="muted">
-              Referencia: prefijo configurado más el identificador del pedido;
-              no es un consecutivo fiscal.
-            </p>
+            <h2>{t("fiscal.docTitle")}</h2>
           </div>
         </div>
         {loading ? (
           <div className="empty-state">
             <span className="spinner" />
-            Cargando pedidos…
+            {t("common.loading")}
           </div>
         ) : orders.length === 0 ? (
           <div className="empty-state">
             <FileText size={30} />
-            <strong>No hay pedidos para cotizar</strong>
-            <span>Los pedidos activos aparecerán en esta lista.</span>
+            <strong>{t("fiscal.empty")}</strong>
           </div>
         ) : (
           <div className="table-scroll">
             <table>
               <thead>
                 <tr>
-                  <th>Pedido</th>
-                  <th>Cliente</th>
-                  <th>Estado</th>
-                  <th>Subtotal</th>
-                  <th>IVA</th>
-                  <th>Total</th>
+                  <th>{t("fiscal.order")}</th>
+                  <th>{t("fiscal.customer")}</th>
+                  <th>{t("common.status")}</th>
+                  <th>{t("common.subtotal")}</th>
+                  <th>{taxLabel}</th>
+                  <th>{t("common.total")}</th>
                   <th />
                 </tr>
               </thead>
@@ -230,17 +216,17 @@ export default function FiscalModule() {
                   <tr key={order.id}>
                     <td>
                       <strong>{order.product_name}</strong>
-                      <small>{order.quantity} unidades</small>
+                      <small>{order.quantity}</small>
                     </td>
                     <td>{order.customer_name}</td>
-                    <td>{statusLabels[order.status] || order.status}</td>
+                    <td>{t(`statuses.${order.status}`) || order.status}</td>
                     <td>
                       {fmt(order.sale_subtotal ?? order.sale_price)}
                     </td>
                     <td>
                       {order.is_vat_responsible
                         ? fmt(order.vat_amount)
-                        : "No discriminado"}
+                        : t("common.none")}
                     </td>
                     <td>
                       <strong>{fmt(order.sale_price)}</strong>
@@ -252,7 +238,7 @@ export default function FiscalModule() {
                         type="button"
                       >
                         <Printer size={15} />
-                        Imprimir / Guardar PDF
+                        {t("fiscal.printButton")}
                       </button>
                     </td>
                   </tr>

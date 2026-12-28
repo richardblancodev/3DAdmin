@@ -37,14 +37,15 @@ function escapeHtml(value) {
 }
 
 function createCollectionAccountHtml(order, settings, paid, balance) {
-  const fmt = (amount) =>
-    formatCurrency(amount, order.currency_code || settings.currency_code);
+  const currency = order.currency_code || settings.currency_code;
+  const fmt = (amount) => formatCurrency(amount, currency, settings.locale);
   const reference = order.id.replaceAll("-", "").slice(-8).toUpperCase();
-  const issueDate = new Date().toLocaleDateString("es-CO");
+  const issueDate = new Date().toLocaleDateString(settings.locale || "es-CO");
   const subtotal = order.sale_subtotal ?? order.sale_price;
+  const taxLabel = order.tax_label || settings.tax_label || "IVA";
   const vatLine = order.is_vat_responsible
-    ? `<tr><th>IVA (${((order.vat_rate ?? 0) * 100).toFixed(2)}%)</th><td>${escapeHtml(fmt(order.vat_amount ?? 0))}</td></tr>`
-    : `<tr><th>IVA</th><td>No discriminado según el perfil fiscal registrado</td></tr>`;
+    ? `<tr><th>${escapeHtml(taxLabel)} (${((order.vat_rate ?? 0) * 100).toFixed(2)}%)</th><td>${escapeHtml(fmt(order.vat_amount ?? 0))}</td></tr>`
+    : `<tr><th>${escapeHtml(taxLabel)}</th><td>No discriminado / Not itemized</td></tr>`;
 
   return `<!doctype html>
 <html lang="es-CO">
@@ -171,7 +172,8 @@ export default function PaymentsModule() {
       .includes(search.trim().toLowerCase());
     return matchesFilter && matchesSearch;
   });
-  const fmt = (amount) => formatCurrency(amount, settings.currency_code);
+  const fmt = (amount) =>
+    formatCurrency(amount, settings.currency_code, settings.locale);
   async function handleSubmit(event) {
     event.preventDefault();
     if (!selectedOrder) {

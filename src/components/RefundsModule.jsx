@@ -88,7 +88,8 @@ export default function RefundsModule() {
     (total, refund) => total + Number(refund.amount ?? 0),
     0,
   );
-  const fmt = (amount) => formatCurrency(amount, settings.currency_code);
+  const fmt = (amount) =>
+    formatCurrency(amount, settings.currency_code, settings.locale);
 
   async function handleRefund(event) {
     event.preventDefault();

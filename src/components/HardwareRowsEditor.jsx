@@ -1,10 +1,11 @@
 import { useMemo } from "react";
 import { AlertTriangle, Plus, Trash2, Wrench } from "lucide-react";
-import { formatCurrency, nonNegativeNumber } from "../utils/business";
-
-const numberFmt = new Intl.NumberFormat("es-CO", {
-  maximumFractionDigits: 2,
-});
+import { useI18n } from "../i18n";
+import {
+  formatCurrency,
+  getCurrencyLocale,
+  nonNegativeNumber,
+} from "../utils/business";
 
 let hardwareRowCounter = 0;
 
@@ -23,11 +24,18 @@ export default function HardwareRowsEditor({
   quantity = 1,
   inputMode = "per_order",
   currencyCode = "COP",
+  locale = null,
   onAddRow,
   onUpdateRow,
   onRemoveRow,
   showStockWarning = true,
 }) {
+  const { lang, t } = useI18n();
+  const effectiveLocale = getCurrencyLocale(currencyCode, locale);
+  const numberFmt = useMemo(
+    () => new Intl.NumberFormat(effectiveLocale, { maximumFractionDigits: 2 }),
+    [effectiveLocale],
+  );
   const safeQuantity = Math.max(1, Math.floor(nonNegativeNumber(quantity) || 1));
   const isPerOrder = inputMode === "per_order";
   const itemsById = useMemo(
@@ -86,7 +94,7 @@ export default function HardwareRowsEditor({
     return warnings;
   }, [itemUsage, itemsById, showStockWarning]);
 
-  const fmt = (amount) => formatCurrency(amount, currencyCode);
+  const fmt = (amount) => formatCurrency(amount, currencyCode, effectiveLocale);
 
   return (
     <div className="filament-editor">
@@ -101,11 +109,12 @@ export default function HardwareRowsEditor({
                 verticalAlign: "-2px",
               }}
             />
-            Insumos y accesorios del inventario
+            {t("calculator.hardwareTitle")}
           </strong>
           <small>
-            Imanes, tornillos, argollas, empaques, etc. Se descuentan del
-            stock al pasar el pedido a producción.
+            {lang === "en"
+              ? "Magnets, screws, keyrings, packaging, etc. Deducted from stock when production starts."
+              : "Imanes, tornillos, argollas, empaques, etc. Se descuentan del stock al pasar el pedido a producción."}
           </small>
         </div>
         <button
@@ -114,15 +123,12 @@ export default function HardwareRowsEditor({
           type="button"
         >
           <Plus size={15} />
-          Agregar insumo
+          {t("hardwareRows.addRow")}
         </button>
       </div>
 
       {rows.length === 0 ? (
-        <p className="filament-empty-hint">
-          Sin insumos adicionales. Usa “Agregar insumo” si la pieza lleva
-          accesorios o empaque del inventario.
-        </p>
+        <p className="filament-empty-hint">{t("hardwareRows.emptyHint")}</p>
       ) : (
         <div className="filament-rows-list">
           {rows.map((row, index) => {
@@ -154,9 +160,9 @@ export default function HardwareRowsEditor({
               <div className="filament-row-card" key={row.id}>
                 <div className="filament-row-grid">
                   <label className="filament-roll-field">
-                    Insumo {index + 1}
+                    {t("hardwareRows.itemLabel")} {index + 1}
                     <select
-                      aria-label={`Insumo ${index + 1}`}
+                      aria-label={`${t("hardwareRows.itemLabel")} ${index + 1}`}
                       onChange={(event) =>
                         onUpdateRow(row.id, {
                           hardware_item_id: event.target.value,
@@ -164,7 +170,7 @@ export default function HardwareRowsEditor({
                       }
                       value={row.hardware_item_id}
                     >
-                      <option value="">Selecciona un insumo del inventario</option>
+                      <option value="">{t("hardwareRows.selectItem")}</option>
                       {hardwareItems.map((optionItem) => {
                         const outOfStock =
                           nonNegativeNumber(optionItem.quantity) <= 0;
@@ -172,9 +178,9 @@ export default function HardwareRowsEditor({
                           <option key={optionItem.id} value={optionItem.id}>
                             {optionItem.name} (
                             {numberFmt.format(optionItem.quantity)}{" "}
-                            {optionItem.unit} disp. · {fmt(optionItem.cost)}/
+                            {optionItem.unit} · {fmt(optionItem.cost)}/
                             {optionItem.unit})
-                            {outOfStock ? " — Sin stock" : ""}
+                            {outOfStock ? ` — ${t("statuses.out")}` : ""}
                           </option>
                         );
                       })}
@@ -183,10 +189,10 @@ export default function HardwareRowsEditor({
 
                   <label className="filament-grams-field">
                     {isPerOrder
-                      ? `Cantidad total${item ? ` (${item.unit})` : ""}`
-                      : `Cant. / pieza${item ? ` (${item.unit})` : ""}`}
+                      ? `${t("hardwareRows.qtyTotal")}${item ? ` (${item.unit})` : ""}`
+                      : `${t("hardwareRows.qtyUnit")}${item ? ` (${item.unit})` : ""}`}
                     <input
-                      aria-label={`Cantidad de insumo ${index + 1}`}
+                      aria-label={`${t("hardwareRows.qtyTotal")} ${index + 1}`}
                       min="0"
                       onChange={(event) =>
                         onUpdateRow(row.id, { quantity: event.target.value })
@@ -201,17 +207,17 @@ export default function HardwareRowsEditor({
                   <div className="filament-row-cost">
                     <small>
                       {!isPerOrder && safeQuantity > 1
-                        ? `Total (${numberFmt.format(rowTotalQty)} ${item?.unit ?? "u"})`
-                        : "Costo insumo"}
+                        ? `${t("common.total")} (${numberFmt.format(rowTotalQty)} ${item?.unit ?? "u"})`
+                        : t("common.cost")}
                     </small>
                     <strong>{fmt(rowTotalCost)}</strong>
                   </div>
 
                   <button
-                    aria-label={`Eliminar insumo ${index + 1}`}
+                    aria-label={t("hardwareRows.remove")}
                     className="icon-button danger-icon"
                     onClick={() => onRemoveRow(row.id)}
-                    title="Eliminar insumo"
+                    title={t("hardwareRows.remove")}
                     type="button"
                   >
                     <Trash2 size={16} />
@@ -221,23 +227,22 @@ export default function HardwareRowsEditor({
                 {item && (
                   <div className="filament-row-meta">
                     <span>
-                      Costo unitario: <strong>{fmt(unitCost)}</strong> /{" "}
-                      {item.unit}
+                      <strong>{fmt(unitCost)}</strong> / {item.unit}
                     </span>
                     {qtyInput > 0 && remainingAfter !== null && (
                       <span
                         className={remainingAfter < -0.005 ? "text-danger" : ""}
                       >
-                        Descuenta{" "}
-                        <strong>
-                          {numberFmt.format(usage.totalQty)} {item.unit}
-                        </strong>{" "}
-                        → quedan{" "}
+                        -{numberFmt.format(usage.totalQty)} {item.unit} →{" "}
                         <strong>
                           {numberFmt.format(Math.max(0, remainingAfter))}{" "}
                           {item.unit}
                         </strong>
-                        {remainingAfter < -0.005 ? " (insuficiente)" : ""}
+                        {remainingAfter < -0.005
+                          ? ` (${t("hardwareRows.insufficientStock", {
+                              missing: numberFmt.format(Math.abs(remainingAfter)),
+                            })})`
+                          : ""}
                       </span>
                     )}
                   </div>
@@ -245,18 +250,25 @@ export default function HardwareRowsEditor({
 
                 {isDuplicate && (
                   <p className="filament-row-note">
-                    Este insumo ya está seleccionado en otra fila; sus
-                    cantidades se sumarán al descontar stock.
+                    {lang === "en"
+                      ? "This supply is already selected in another row; quantities will be summed."
+                      : "Este insumo ya está seleccionado en otra fila; sus cantidades se sumarán al descontar stock."}
                   </p>
                 )}
 
                 {(isNegative || isMissingQty || isMissingItem) && (
                   <p className="filament-row-error" role="alert">
                     {isNegative
-                      ? "La cantidad no puede ser negativa."
+                      ? lang === "en"
+                        ? "Quantity cannot be negative."
+                        : "La cantidad no puede ser negativa."
                       : isMissingQty
-                        ? "Indica una cantidad mayor que cero."
-                        : "Selecciona un insumo del inventario para esta cantidad."}
+                        ? lang === "en"
+                          ? "Enter a quantity greater than zero."
+                          : "Indica una cantidad mayor que cero."
+                        : lang === "en"
+                          ? "Select a supply from inventory."
+                          : "Selecciona un insumo del inventario."}
                   </p>
                 )}
               </div>
@@ -268,32 +280,27 @@ export default function HardwareRowsEditor({
       {rows.length > 0 && (
         <div className="filament-editor-summary">
           <span>
-            Total insumos (
-            {rows.filter((r) => r.hardware_item_id).length}{" "}
-            {rows.filter((r) => r.hardware_item_id).length === 1
-              ? "artículo"
-              : "artículos"}
-            )
+            {t("common.total")} ({rows.filter((r) => r.hardware_item_id).length})
           </span>
           <strong>{fmt(totals.totalCost)}</strong>
         </div>
       )}
 
       {hardwareItems.length === 0 && (
-        <p className="message info">
-          Aún no tienes insumos registrados en Inventario → Hardware y accesorios.
-        </p>
+        <p className="message info">{t("inventory.emptyHardware")}</p>
       )}
 
       {stockWarnings.length > 0 && (
         <div className="message warning" role="status">
           <AlertTriangle size={15} />
           <div>
-            <strong>Stock insuficiente para iniciar impresión:</strong>{" "}
+            <strong>
+              {lang === "en" ? "Insufficient stock:" : "Stock insuficiente:"}
+            </strong>{" "}
             {stockWarnings
               .map(
                 (w) =>
-                  `${w.name} (requiere ${numberFmt.format(w.required)} ${w.unit}, quedan ${numberFmt.format(w.available)} ${w.unit})`,
+                  `${w.name} (${numberFmt.format(w.required)} ${w.unit} / ${numberFmt.format(w.available)} ${w.unit})`,
               )
               .join(" · ")}
           </div>

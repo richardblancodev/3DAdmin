@@ -900,7 +900,7 @@ export default function InventoryModule({
                         disabled={!settings.is_vat_responsible}
                         value="deductible"
                       >
-                        IVA descontable (perfil responsable de IVA)
+                        {fiscalSettings?.tax_label ?? "IVA"} descontable
                       </option>
                     </select>
                   </label>

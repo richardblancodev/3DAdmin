@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ClipboardPlus, Plus, Save, SlidersHorizontal, Trash2 } from "lucide-react";
+import { useI18n } from "../i18n";
 import FilamentRowsEditor, {
   createEmptyFilamentRow,
 } from "./FilamentRowsEditor";
@@ -31,6 +32,7 @@ function convertNumericText(raw, factor) {
 }
 
 export default function CostCalculator({ rolls, onConvertToOrder }) {
+  const { t } = useI18n();
   const [settings, setSettings] = useState(defaultWorkshopSettings);
   const [printers, setPrinters] = useState([]);
   const [hardwareItems, setHardwareItems] = useState([]);
@@ -166,7 +168,8 @@ export default function CostCalculator({ rolls, onConvertToOrder }) {
     (item) => item.roll && item.totalGrams > 0,
   );
 
-  const fmt = (amount) => formatCurrency(amount, settings.currency_code);
+  const fmt = (amount) =>
+    formatCurrency(amount, settings.currency_code, settings.locale);
 
   function handleInputModeChange(nextMode) {
     if (nextMode === inputMode) return;
@@ -352,12 +355,9 @@ export default function CostCalculator({ rolls, onConvertToOrder }) {
     <section className="module-page">
       <div className="page-heading">
         <div>
-          <p className="eyebrow">PRECIO Y RENTABILIDAD</p>
-          <h1>Costos de impresión</h1>
-          <p className="muted">
-            Ingresa los totales del slicer para el pedido completo o por pieza,
-            agrega insumos del inventario y ajusta el precio final.
-          </p>
+          <p className="eyebrow">{t("calculator.eyebrow")}</p>
+          <h1>{t("calculator.title")}</h1>
+          <p className="muted">{t("calculator.subtitle")}</p>
         </div>
         {onConvertToOrder && (
           <button
@@ -366,7 +366,7 @@ export default function CostCalculator({ rolls, onConvertToOrder }) {
             type="button"
           >
             <ClipboardPlus size={16} />
-            Convertir en pedido
+            {t("calculator.convertToOrder")}
           </button>
         )}
       </div>
@@ -379,26 +379,26 @@ export default function CostCalculator({ rolls, onConvertToOrder }) {
         <section className="inventory-panel calculator-panel">
           <div className="panel-heading">
             <div>
-              <h2>Calculadora</h2>
+              <h2>{t("calculator.summaryTitle")}</h2>
               <p className="muted">
                 {isPerOrder
-                  ? "Modo por pedido completo: ingresa los totales de la cama/lote y calculamos el valor unitario."
-                  : "Modo por pieza: los consumos se multiplican por el número de piezas."}
+                  ? t("calculator.modeHintPerOrder")
+                  : t("calculator.modeHintPerUnit")}
               </p>
             </div>
           </div>
           <div className="calculator-fields">
             <div className="input-mode-bar">
               <div>
-                <strong>¿Cómo vas a ingresar los datos?</strong>
+                <strong>{t("calculator.modePerOrder")}</strong>
                 <small>
                   {isPerOrder
-                    ? "Total del lote/pedido (ideal para lo que muestra el slicer)"
-                    : "Por una sola pieza (se multiplica por las unidades)"}
+                    ? t("calculator.modeHintPerOrder")
+                    : t("calculator.modeHintPerUnit")}
                 </small>
               </div>
               <div
-                aria-label="Modo de ingreso de datos"
+                aria-label={t("calculator.modePerOrder")}
                 className="filament-mode-toggle"
                 role="group"
               >
@@ -408,7 +408,7 @@ export default function CostCalculator({ rolls, onConvertToOrder }) {
                   onClick={() => handleInputModeChange("per_order")}
                   type="button"
                 >
-                  Por pedido completo
+                  {t("calculator.modePerOrder")}
                 </button>
                 <button
                   aria-pressed={!isPerOrder}
@@ -416,19 +416,19 @@ export default function CostCalculator({ rolls, onConvertToOrder }) {
                   onClick={() => handleInputModeChange("per_unit")}
                   type="button"
                 >
-                  Por pieza
+                  {t("calculator.modePerUnit")}
                 </button>
               </div>
             </div>
 
             <div className="field-grid">
               <label>
-                Impresora
+                {t("calculator.printerLabel")}
                 <select
                   value={printerId}
                   onChange={(event) => setPrinterId(event.target.value)}
                 >
-                  <option value="">Usar parámetros promedio del taller</option>
+                  <option value="">{t("calculator.selectPrinter")}</option>
                   {printers
                     .filter((printer) => printer.status !== "inactive")
                     .map((printer) => (
@@ -439,7 +439,7 @@ export default function CostCalculator({ rolls, onConvertToOrder }) {
                 </select>
               </label>
               <label>
-                Número de piezas del pedido
+                {t("calculator.quantityLabel")}
                 <input
                   min="1"
                   onChange={(event) => setQuantity(event.target.value)}
@@ -453,6 +453,7 @@ export default function CostCalculator({ rolls, onConvertToOrder }) {
             <FilamentRowsEditor
               currencyCode={settings.currency_code}
               inputMode={inputMode}
+              locale={settings.locale}
               onAddRow={handleAddFilamentRow}
               onRemoveRow={handleRemoveFilamentRow}
               onUpdateRow={handleUpdateFilamentRow}
@@ -465,6 +466,7 @@ export default function CostCalculator({ rolls, onConvertToOrder }) {
               currencyCode={settings.currency_code}
               hardwareItems={hardwareItems}
               inputMode={inputMode}
+              locale={settings.locale}
               onAddRow={handleAddHardwareRow}
               onRemoveRow={handleRemoveHardwareRow}
               onUpdateRow={handleUpdateHardwareRow}
@@ -475,8 +477,8 @@ export default function CostCalculator({ rolls, onConvertToOrder }) {
             <div className="field-grid">
               <label>
                 {isPerOrder
-                  ? "Tiempo total de impresión (h)"
-                  : "Tiempo de impresión / pieza (h)"}
+                  ? t("calculator.printHoursTotal")
+                  : t("calculator.printHoursUnit")}
                 <input
                   min="0"
                   onChange={(event) => setHours(event.target.value)}
@@ -682,13 +684,12 @@ export default function CostCalculator({ rolls, onConvertToOrder }) {
               </div>
             )}
             <div className="estimate-total">
-              <span>Costo estimado por pieza</span>
+              <span>{t("calculator.unitCost")}</span>
               <strong>{fmt(estimate.unitCost)}</strong>
             </div>
             <div className="estimate-total">
               <span>
-                Costo total del pedido ({safeQuantity}{" "}
-                {safeQuantity === 1 ? "pieza" : "piezas"})
+                {t("calculator.totalCost")} ({safeQuantity})
               </span>
               <strong>{fmt(estimate.totalCost)}</strong>
             </div>
@@ -696,6 +697,7 @@ export default function CostCalculator({ rolls, onConvertToOrder }) {
             <PriceOverridePanel
               currencyCode={settings.currency_code}
               isVatResponsible={Boolean(effectiveSettings.is_vat_responsible)}
+              locale={settings.locale}
               mode={overrideMode}
               onModeChange={handleOverrideModeChange}
               onReset={() => {
@@ -704,6 +706,7 @@ export default function CostCalculator({ rolls, onConvertToOrder }) {
               }}
               onValueChange={setOverrideValue}
               pricing={pricing}
+              taxLabel={settings.tax_label || "IVA"}
               totalCost={estimate.totalCost}
               value={overrideValue}
             />
@@ -715,7 +718,7 @@ export default function CostCalculator({ rolls, onConvertToOrder }) {
                 type="button"
               >
                 <ClipboardPlus size={16} />
-                Convertir este cálculo en pedido
+                {t("calculator.convertToOrder")}
               </button>
             )}
           </div>

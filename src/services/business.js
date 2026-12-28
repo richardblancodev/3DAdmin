@@ -9,14 +9,14 @@ export async function getWorkshopSettings() {
   const { data, error } = await client
     .from("workshop_settings")
     .select(
-      "energy_rate_per_kwh, printer_power_w, machine_wear_per_hour, labor_rate_per_hour, default_margin_percent, currency_code, entity_type, is_vat_responsible, default_vat_rate, tax_regime, invoice_prefix, business_name, tax_id",
+      "energy_rate_per_kwh, printer_power_w, machine_wear_per_hour, labor_rate_per_hour, default_margin_percent, currency_code, locale, entity_type, is_vat_responsible, default_vat_rate, tax_label, tax_regime, invoice_prefix, business_name, tax_id",
     )
     .maybeSingle();
   if (error)
     throw new Error(
       `No se pudieron cargar los parámetros de costos: ${error.message}`,
     );
-  return data ?? defaultWorkshopSettings;
+  return data ? { ...defaultWorkshopSettings, ...data } : defaultWorkshopSettings;
 }
 export async function saveWorkshopSettings(settings) {
   const client = requireSupabase();
@@ -86,7 +86,7 @@ export async function getWorkOrders() {
   const { data, error } = await client
     .from("orders")
     .select(
-      "id, customer_id, product_id, filament_roll_id, printer_id, customer_name, product_name, quantity, status, due_date, calculation_mode, material_cost, hardware_cost, energy_cost, machine_wear_cost, labor_cost, extra_cost, filament_grams_per_unit, print_hours_per_unit, post_processing_hours_per_unit, suggested_price, sale_price, sale_subtotal, vat_rate, vat_amount, price_adjustment_mode, price_adjustment_value, price_adjustment_amount, price_adjusted, fiscal_entity_type, is_vat_responsible, fiscal_tax_regime, fiscal_business_name, fiscal_tax_id, document_prefix, currency_code, notes, created_at, order_filaments(id, filament_roll_id, grams_per_unit, total_grams, unit_cost_per_g, material_cost, sort_order, filament_rolls(id, brand, material, color, initial_weight_g, remaining_weight_g, cost)), order_hardware(id, hardware_item_id, quantity_total, unit_cost, total_cost, sort_order, hardware_items(id, name, category, unit, quantity, cost))",
+      "id, customer_id, product_id, filament_roll_id, printer_id, customer_name, product_name, quantity, status, due_date, calculation_mode, material_cost, hardware_cost, energy_cost, machine_wear_cost, labor_cost, extra_cost, filament_grams_per_unit, print_hours_per_unit, post_processing_hours_per_unit, suggested_price, sale_price, sale_subtotal, vat_rate, vat_amount, price_adjustment_mode, price_adjustment_value, price_adjustment_amount, price_adjusted, fiscal_entity_type, is_vat_responsible, fiscal_tax_regime, fiscal_business_name, fiscal_tax_id, document_prefix, currency_code, tax_label, notes, created_at, order_filaments(id, filament_roll_id, grams_per_unit, total_grams, unit_cost_per_g, material_cost, sort_order, filament_rolls(id, brand, material, color, initial_weight_g, remaining_weight_g, cost)), order_hardware(id, hardware_item_id, quantity_total, unit_cost, total_cost, sort_order, hardware_items(id, name, category, unit, quantity, cost))",
     )
     .order("created_at", { ascending: false });
   if (error)

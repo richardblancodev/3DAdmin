@@ -9,6 +9,7 @@ import {
   UserRound,
   X,
 } from "lucide-react";
+import { useI18n } from "../i18n";
 import FilamentRowsEditor, {
   createEmptyFilamentRow,
 } from "./FilamentRowsEditor";
@@ -150,6 +151,7 @@ export default function OrdersModule({
   initialDraft = null,
   onDraftConsumed = null,
 }) {
+  const { t } = useI18n();
   const [customers, setCustomers] = useState([]);
   const [orders, setOrders] = useState([]);
   const [products, setProducts] = useState([]);
@@ -522,7 +524,7 @@ export default function OrdersModule({
     );
   });
   const fmt = (amount, currency = settings.currency_code) =>
-    formatCurrency(amount, currency);
+    formatCurrency(amount, currency, settings.locale);
 
   function handleInputModeChange(nextMode) {
     if (nextMode === inputMode) return;
@@ -789,6 +791,9 @@ export default function OrdersModule({
       currency_code: editingOrder
         ? editingOrder.currency_code
         : settings.currency_code,
+      tax_label: editingOrder
+        ? editingOrder.tax_label || settings.tax_label || "IVA"
+        : settings.tax_label || "IVA",
       notes: orderNotes.trim() || null,
     };
 
@@ -983,28 +988,28 @@ export default function OrdersModule({
             </p>
           </div>
           <div className="order-filters">
-            <label className="search-box">
+              <label className="search-box">
               <Search size={16} />
               <input
-                aria-label="Buscar pedidos"
+                aria-label={t("common.search")}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="Buscar pedido o cliente"
+                placeholder={t("common.search")}
                 value={search}
               />
             </label>
             <select
-              aria-label="Filtrar por estado"
+              aria-label={t("common.status")}
               onChange={(event) => setStatusFilter(event.target.value)}
               value={statusFilter}
             >
-              <option value="all">Todos los estados</option>
+              <option value="all">{t("orders.allStatuses")}</option>
               {statuses.map((status) => (
                 <option key={status} value={status}>
-                  {statusLabels[status]}
+                  {t(`statuses.${status}`) || statusLabels[status]}
                 </option>
               ))}
             </select>
-            <span className="order-count">{visibleOrders.length} pedidos</span>
+            <span className="order-count">{visibleOrders.length}</span>
           </div>
         </div>
 
@@ -1293,8 +1298,8 @@ export default function OrdersModule({
                 <dd>{fmt(totalCost, selectedOrder.currency_code)}</dd>
                 <dt>
                   {selectedOrder.is_vat_responsible
-                    ? "Precio sugerido original (sin IVA)"
-                    : "Precio sugerido original"}
+                    ? `${t("priceOverride.suggestedLabel")} (${selectedOrder.tax_label || settings.tax_label || "IVA"})`
+                    : t("priceOverride.suggestedLabel")}
                 </dt>
                 <dd>
                   {fmt(
@@ -1326,7 +1331,10 @@ export default function OrdersModule({
                 </dd>
                 {selectedOrder.is_vat_responsible && (
                   <>
-                    <dt>IVA ({(selectedOrder.vat_rate * 100).toFixed(2)}%)</dt>
+                    <dt>
+                      {selectedOrder.tax_label || settings.tax_label || "IVA"} (
+                      {(selectedOrder.vat_rate * 100).toFixed(2)}%)
+                    </dt>
                     <dd>
                       {fmt(
                         selectedOrder.vat_amount,
@@ -1751,6 +1759,7 @@ export default function OrdersModule({
                   editingOrder?.currency_code ?? settings.currency_code
                 }
                 inputMode={inputMode}
+                locale={settings.locale}
                 onAddRow={() => {
                   const newRow = createEmptyFilamentRow();
                   setFilamentRows((current) => [...current, newRow]);
@@ -1778,6 +1787,7 @@ export default function OrdersModule({
                 }
                 hardwareItems={hardwareItems}
                 inputMode={inputMode}
+                locale={settings.locale}
                 onAddRow={() => {
                   const newRow = createEmptyHardwareRow();
                   setHardwareRows((current) => [...current, newRow]);
@@ -1921,6 +1931,7 @@ export default function OrdersModule({
                   editingOrder?.currency_code ?? settings.currency_code
                 }
                 isVatResponsible={Boolean(effectiveSettings.is_vat_responsible)}
+                locale={settings.locale}
                 mode={overrideMode}
                 onModeChange={handleOverrideModeChange}
                 onReset={() => {
@@ -1929,6 +1940,9 @@ export default function OrdersModule({
                 }}
                 onValueChange={setOverrideValue}
                 pricing={pricing}
+                taxLabel={
+                  editingOrder?.tax_label || settings.tax_label || "IVA"
+                }
                 totalCost={estimate.totalCost}
                 value={overrideValue}
               />

@@ -210,24 +210,27 @@ function createReportSheets(
       vatRate > 0 ? cents((refundAmount * vatRate) / (1 + vatRate)) : 0;
     return total + Number(order.vat_amount || 0) - refundVat;
   }, 0);
+  const taxLabel = settings?.tax_label || "IVA";
+  const locale = settings?.locale || "es-CO";
   const workbookSummary = [
     ["Informe administrativo y contable", ""],
     ["Rango de fechas", reportLabel],
-    ["Generado el", new Date().toLocaleString("es-CO")],
+    ["Generado el", new Date().toLocaleString(locale)],
     ["Moneda", currency],
+    ["Formato regional", locale],
     ["Perfil entidad", settings?.entity_type ?? "NATURAL_PERSON"],
-    ["Responsable de IVA", settings?.is_vat_responsible ? "Sí" : "No"],
+    [`Responsable de ${taxLabel}`, settings?.is_vat_responsible ? "Sí" : "No"],
     ["Pedidos en el periodo", periodOrders.length],
     ["Pedidos entregados en el periodo", deliveredOrders.length],
-    ["Valor de pedidos entregados creados en el rango (incl. IVA)", cents(deliveredSales)],
-    ["Ventas antes de IVA; reembolsos acumulados a la fecha", cents(netSalesBeforeVat)],
-    ["IVA neto registrado en pedidos entregados", cents(outputVat)],
+    [`Valor de pedidos entregados (incl. ${taxLabel})`, cents(deliveredSales)],
+    [`Ventas antes de ${taxLabel}; reembolsos acumulados`, cents(netSalesBeforeVat)],
+    [`${taxLabel} neto registrado en pedidos entregados`, cents(outputVat)],
     ["Abonos registrados en el periodo", cents(collected)],
     ["Reembolsos registrados en el periodo", cents(refunded)],
     ["Reembolsos por devoluciones de producto", cents(periodProductRefunds)],
     ["Recaudo neto por transacciones registradas en el periodo", cents(collected - refunded)],
     ["Compras con valor documentado", cents(purchaseTotal)],
-    ["IVA descontable registrado en compras", cents(deductibleVat)],
+    [`${taxLabel} descontable registrado en compras`, cents(deductibleVat)],
     ["Compras antiguas sin importe detallado", purchaseMovements.length - recordedPurchases.length],
     ["Bobinas en inventario actual", filamentRolls.length],
     ["Artículos de hardware actuales", hardwareItems.length],
@@ -764,13 +767,15 @@ function createReportSheets(
       ["Parámetro", "Valor"],
       [
         ["Nombre comercial", settings?.business_name ?? ""],
-        ["NIT / identificación", settings?.tax_id ?? ""],
+        ["ID fiscal", settings?.tax_id ?? ""],
         ["Tipo de entidad", settings?.entity_type ?? ""],
-        ["Responsable de IVA", settings?.is_vat_responsible ? "Sí" : "No"],
-        ["Tarifa predeterminada de IVA", settings?.default_vat_rate ?? 0],
+        ["Nombre del impuesto", taxLabel],
+        [`Responsable de ${taxLabel}`, settings?.is_vat_responsible ? "Sí" : "No"],
+        [`Tarifa predeterminada de ${taxLabel}`, settings?.default_vat_rate ?? 0],
         ["Régimen", settings?.tax_regime ?? ""],
         ["Prefijo interno", settings?.invoice_prefix ?? ""],
         ["Moneda", currency],
+        ["Formato regional", locale],
         ["Tarifa de energía / kWh", settings?.energy_rate_per_kwh ?? 0],
         ["Potencia promedio (W)", settings?.printer_power_w ?? 0],
         ["Desgaste máquina / hora", settings?.machine_wear_per_hour ?? 0],
@@ -909,7 +914,8 @@ export default function ReportsModule() {
     };
   }, [data, periodData]);
 
-  const fmt = (amount) => formatCurrency(amount, settings.currency_code);
+  const fmt = (amount) =>
+    formatCurrency(amount, settings.currency_code, settings.locale);
   const dateValidationError =
     startDate && endDate && startDate > endDate
       ? "La fecha inicial no puede ser posterior a la fecha final."

@@ -1,15 +1,13 @@
 import { useMemo } from "react";
 import { AlertTriangle, Layers, Plus, Trash2 } from "lucide-react";
+import { useI18n } from "../i18n";
 import {
   formatCurrency,
   formatUnitCostPerGram,
+  getCurrencyLocale,
   getRollCostPerGram,
   nonNegativeNumber,
 } from "../utils/business";
-
-const numberFmt = new Intl.NumberFormat("es-CO", {
-  maximumFractionDigits: 2,
-});
 
 let filamentRowCounter = 0;
 
@@ -28,13 +26,20 @@ export default function FilamentRowsEditor({
   quantity = 1,
   inputMode = "per_order",
   currencyCode = "COP",
+  locale = null,
   onAddRow,
   onUpdateRow,
   onRemoveRow,
   showStockWarning = true,
-  title = "Bobinas de filamento",
-  description = "Selecciona cada bobina exacta para descontar su peso y calcular su precio por gramo.",
+  title,
+  description,
 }) {
+  const { lang, t } = useI18n();
+  const effectiveLocale = getCurrencyLocale(currencyCode, locale);
+  const numberFmt = useMemo(
+    () => new Intl.NumberFormat(effectiveLocale, { maximumFractionDigits: 2 }),
+    [effectiveLocale],
+  );
   const safeQuantity = Math.max(1, Math.floor(nonNegativeNumber(quantity) || 1));
   const isPerOrder = inputMode === "per_order";
   const isMultiMode = rows.length >= 2;
@@ -97,8 +102,9 @@ export default function FilamentRowsEditor({
     return warnings;
   }, [rollUsage, rollsById, showStockWarning]);
 
-  const fmt = (amount) => formatCurrency(amount, currencyCode);
-  const fmtPerGram = (amount) => formatUnitCostPerGram(amount, currencyCode);
+  const fmt = (amount) => formatCurrency(amount, currencyCode, effectiveLocale);
+  const fmtPerGram = (amount) =>
+    formatUnitCostPerGram(amount, currencyCode, effectiveLocale);
 
   function handleSelectMultiMode() {
     if (rows.length === 0) {
@@ -123,12 +129,12 @@ export default function FilamentRowsEditor({
         <div>
           <strong>
             <Layers size={14} style={{ display: "inline", marginRight: 6, verticalAlign: "-2px" }} />
-            {title}
+            {title || t("calculator.filamentsTitle")}
           </strong>
-          <small>{description}</small>
+          {description && <small>{description}</small>}
         </div>
         <div
-          aria-label="Modo de filamento"
+          aria-label={t("calculator.filamentsTitle")}
           className="filament-mode-toggle"
           role="group"
         >
@@ -138,7 +144,7 @@ export default function FilamentRowsEditor({
             onClick={handleSelectSingleMode}
             type="button"
           >
-            1 bobina
+            {lang === "en" ? "1 spool" : "1 bobina"}
           </button>
           <button
             aria-pressed={isMultiMode}
@@ -146,15 +152,16 @@ export default function FilamentRowsEditor({
             onClick={handleSelectMultiMode}
             type="button"
           >
-            Multifilamento (2+)
+            {lang === "en" ? "Multi-filament (2+)" : "Multifilamento (2+)"}
           </button>
         </div>
       </div>
 
       {rows.length === 0 ? (
         <p className="filament-empty-hint">
-          No has agregado bobinas. El pedido no descontará filamento del
-          inventario.
+          {lang === "en"
+            ? "No spools added. This order will not deduct filament from inventory."
+            : "No has agregado bobinas. El pedido no descontará filamento del inventario."}
         </p>
       ) : (
         <div className="filament-rows-list">
@@ -187,9 +194,9 @@ export default function FilamentRowsEditor({
               <div className="filament-row-card" key={row.id}>
                 <div className="filament-row-grid">
                   <label className="filament-roll-field">
-                    Bobina {index + 1}
+                    {t("filamentRows.rollLabel")} {index + 1}
                     <select
-                      aria-label={`Bobina de filamento ${index + 1}`}
+                      aria-label={`${t("filamentRows.rollLabel")} ${index + 1}`}
                       onChange={(event) =>
                         onUpdateRow(row.id, {
                           filament_roll_id: event.target.value,
@@ -197,7 +204,7 @@ export default function FilamentRowsEditor({
                       }
                       value={row.filament_roll_id}
                     >
-                      <option value="">Selecciona una bobina específica</option>
+                      <option value="">{t("filamentRows.selectRoll")}</option>
                       {rolls.map((optionRoll) => {
                         const depleted =
                           nonNegativeNumber(optionRoll.remaining_weight_g) <= 0;
@@ -210,8 +217,9 @@ export default function FilamentRowsEditor({
                             {optionRoll.brand} · {optionRoll.material} ·{" "}
                             {optionRoll.color} (
                             {numberFmt.format(optionRoll.remaining_weight_g)} g
-                            disp. · {fmtPerGram(costPerG)}/g)
-                            {depleted ? " — Sin stock" : ""}
+                            {" · "}
+                            {fmtPerGram(costPerG)}/g)
+                            {depleted ? ` — ${t("statuses.out")}` : ""}
                           </option>
                         );
                       })}
@@ -219,9 +227,11 @@ export default function FilamentRowsEditor({
                   </label>
 
                   <label className="filament-grams-field">
-                    {isPerOrder ? "Gramos totales (g)" : "Gramos / pieza (g)"}
+                    {isPerOrder
+                      ? t("filamentRows.gramsTotal")
+                      : t("filamentRows.gramsUnit")}
                     <input
-                      aria-label={`Gramos de filamento ${index + 1}`}
+                      aria-label={`${t("filamentRows.gramsTotal")} ${index + 1}`}
                       min="0"
                       onChange={(event) =>
                         onUpdateRow(row.id, {
@@ -238,17 +248,17 @@ export default function FilamentRowsEditor({
                   <div className="filament-row-cost">
                     <small>
                       {!isPerOrder && safeQuantity > 1
-                        ? `Total (${numberFmt.format(rowTotalGrams)} g)`
-                        : "Costo material"}
+                        ? `${t("common.total")} (${numberFmt.format(rowTotalGrams)} g)`
+                        : t("calculator.materialCost")}
                     </small>
                     <strong>{fmt(rowTotalCost)}</strong>
                   </div>
 
                   <button
-                    aria-label={`Eliminar bobina ${index + 1}`}
+                    aria-label={t("filamentRows.remove")}
                     className="icon-button danger-icon"
                     onClick={() => onRemoveRow(row.id)}
-                    title="Eliminar bobina"
+                    title={t("filamentRows.remove")}
                     type="button"
                   >
                     <Trash2 size={16} />
@@ -258,24 +268,22 @@ export default function FilamentRowsEditor({
                 {roll && (
                   <div className="filament-row-meta">
                     <span>
-                      Tarifa de esta bobina:{" "}
-                      <strong>{fmtPerGram(unitCostPerG)}/g</strong> (rollo de{" "}
-                      {numberFmt.format(roll.initial_weight_g)} g a{" "}
-                      {fmt(roll.cost)})
+                      <strong>{fmtPerGram(unitCostPerG)}/g</strong> (
+                      {numberFmt.format(roll.initial_weight_g)} g · {fmt(roll.cost)})
                     </span>
                     {grams > 0 && remainingAfter !== null && (
                       <span
                         className={remainingAfter < -0.005 ? "text-danger" : ""}
                       >
-                        Descuenta{" "}
-                        <strong>
-                          {numberFmt.format(usage.totalGrams)} g
-                        </strong>{" "}
-                        → quedan{" "}
+                        -{numberFmt.format(usage.totalGrams)} g →{" "}
                         <strong>
                           {numberFmt.format(Math.max(0, remainingAfter))} g
                         </strong>
-                        {remainingAfter < -0.005 ? " (insuficiente)" : ""}
+                        {remainingAfter < -0.005
+                          ? ` (${t("filamentRows.insufficientStock", {
+                              missing: numberFmt.format(Math.abs(remainingAfter)),
+                            })})`
+                          : ""}
                       </span>
                     )}
                   </div>
@@ -283,18 +291,25 @@ export default function FilamentRowsEditor({
 
                 {isDuplicate && (
                   <p className="filament-row-note">
-                    Esta bobina ya está seleccionada en otra fila; sus gramos se
-                    sumarán al descontar stock.
+                    {lang === "en"
+                      ? "This spool is already selected in another row; grams will be summed."
+                      : "Esta bobina ya está seleccionada en otra fila; sus gramos se sumarán al descontar stock."}
                   </p>
                 )}
 
                 {(isNegative || isMissingGrams || isMissingRoll) && (
                   <p className="filament-row-error" role="alert">
                     {isNegative
-                      ? "Los gramos no pueden ser negativos."
+                      ? lang === "en"
+                        ? "Grams cannot be negative."
+                        : "Los gramos no pueden ser negativos."
                       : isMissingGrams
-                        ? "Indica una cantidad de gramos mayor que cero."
-                        : "Selecciona una bobina del inventario para estos gramos."}
+                        ? lang === "en"
+                          ? "Enter grams greater than zero."
+                          : "Indica una cantidad de gramos mayor que cero."
+                        : lang === "en"
+                          ? "Select a spool from inventory."
+                          : "Selecciona una bobina del inventario."}
                   </p>
                 )}
               </div>
@@ -309,20 +324,16 @@ export default function FilamentRowsEditor({
         type="button"
       >
         <Plus size={15} />
-        Agregar otra bobina de filamento
+        {t("filamentRows.addRow")}
       </button>
 
       {rows.length > 0 && (
         <div className="filament-editor-summary">
           <span>
-            Total ({rows.filter((r) => r.filament_roll_id).length}{" "}
-            {rows.filter((r) => r.filament_roll_id).length === 1
-              ? "bobina"
-              : "bobinas"}
-            ):{" "}
-            <strong>{numberFmt.format(totals.totalGrams)} g total</strong>
+            {t("common.total")} ({rows.filter((r) => r.filament_roll_id).length}):{" "}
+            <strong>{numberFmt.format(totals.totalGrams)} g</strong>
             {safeQuantity > 1 && (
-              <> ({numberFmt.format(totals.gramsPerUnit)} g/pieza)</>
+              <> ({numberFmt.format(totals.gramsPerUnit)} g/u)</>
             )}
           </span>
           <strong>{fmt(totals.totalCost)}</strong>
@@ -331,7 +342,9 @@ export default function FilamentRowsEditor({
 
       {rolls.length === 0 && (
         <p className="message info">
-          Aún no tienes bobinas registradas en el inventario.
+          {lang === "en"
+            ? "No filament spools registered in inventory yet."
+            : "Aún no tienes bobinas registradas en el inventario."}
         </p>
       )}
 
@@ -339,11 +352,13 @@ export default function FilamentRowsEditor({
         <div className="message warning" role="status">
           <AlertTriangle size={15} />
           <div>
-            <strong>Stock insuficiente para iniciar impresión:</strong>{" "}
+            <strong>
+              {lang === "en" ? "Insufficient stock:" : "Stock insuficiente:"}
+            </strong>{" "}
             {stockWarnings
               .map(
                 (w) =>
-                  `${w.label} (requiere ${numberFmt.format(w.required)} g, quedan ${numberFmt.format(w.available)} g)`,
+                  `${w.label} (${numberFmt.format(w.required)} g / ${numberFmt.format(w.available)} g)`,
               )
               .join(" · ")}
           </div>

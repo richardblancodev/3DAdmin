@@ -286,29 +286,56 @@ export const defaultWorkshopSettings = {
   labor_rate_per_hour: 0,
   default_margin_percent: 30,
   currency_code: "COP",
+  locale: "es-CO",
   entity_type: "NATURAL_PERSON",
   is_vat_responsible: false,
   default_vat_rate: 0.19,
+  tax_label: "IVA",
   tax_regime: "NOT_APPLICABLE",
   invoice_prefix: "COT",
   business_name: "Taller de impresión 3D",
   tax_id: "",
 };
 
-export function formatCurrency(amount, currencyCode = "COP") {
+const ZERO_DECIMAL_CURRENCIES = new Set(["COP", "CLP", "PYG"]);
+
+const CURRENCY_DEFAULT_LOCALES = {
+  COP: "es-CO",
+  USD: "en-US",
+  CAD: "en-CA",
+  GBP: "en-GB",
+  MXN: "es-MX",
+  ARS: "es-AR",
+  CLP: "es-CL",
+  PEN: "es-PE",
+  EUR: "es-ES",
+};
+
+export function getCurrencyLocale(currencyCode = "COP", preferredLocale = null) {
+  if (preferredLocale && typeof preferredLocale === "string") {
+    return preferredLocale;
+  }
+  return CURRENCY_DEFAULT_LOCALES[currencyCode] ?? "es-CO";
+}
+
+export function formatCurrency(amount, currencyCode = "COP", locale = null) {
+  const code = currencyCode || "COP";
   const safeAmount = finiteNumber(amount, 0);
-  return new Intl.NumberFormat("es-CO", {
+  const digits = ZERO_DECIMAL_CURRENCIES.has(code) ? 0 : 2;
+  return new Intl.NumberFormat(getCurrencyLocale(code, locale), {
     style: "currency",
-    currency: currencyCode || "COP",
-    maximumFractionDigits: 0,
+    currency: code,
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
   }).format(safeAmount);
 }
 
-export function formatUnitCostPerGram(amount, currencyCode = "COP") {
+export function formatUnitCostPerGram(amount, currencyCode = "COP", locale = null) {
+  const code = currencyCode || "COP";
   const safeAmount = finiteNumber(amount, 0);
-  return new Intl.NumberFormat("es-CO", {
+  return new Intl.NumberFormat(getCurrencyLocale(code, locale), {
     style: "currency",
-    currency: currencyCode || "COP",
+    currency: code,
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(safeAmount);

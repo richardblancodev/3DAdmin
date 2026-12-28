@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Save, Settings2, Trash2, UserPlus, Users } from "lucide-react";
+import { useI18n } from "../i18n";
 import {
   getCompanyMembers,
   getWorkshopSettings,
@@ -9,43 +10,35 @@ import {
   updateCompanyMemberRole,
 } from "../services/business";
 import { defaultWorkshopSettings } from "../utils/business";
+
 const supportedCurrencies = [
-  {
-    code: "COP",
-    label: "Peso colombiano (COP)",
-  },
-  {
-    code: "USD",
-    label: "Dólar estadounidense (USD)",
-  },
-  {
-    code: "MXN",
-    label: "Peso mexicano (MXN)",
-  },
-  {
-    code: "ARS",
-    label: "Peso argentino (ARS)",
-  },
-  {
-    code: "CLP",
-    label: "Peso chileno (CLP)",
-  },
-  {
-    code: "PEN",
-    label: "Sol peruano (PEN)",
-  },
-  {
-    code: "EUR",
-    label: "Euro (EUR)",
-  },
+  { code: "COP", labelEs: "Peso colombiano (COP)", labelEn: "Colombian Peso (COP)", defaultLocale: "es-CO", defaultTaxLabel: "IVA" },
+  { code: "USD", labelEs: "Dólar estadounidense (USD)", labelEn: "US Dollar (USD)", defaultLocale: "en-US", defaultTaxLabel: "Sales Tax" },
+  { code: "CAD", labelEs: "Dólar canadiense (CAD)", labelEn: "Canadian Dollar (CAD)", defaultLocale: "en-CA", defaultTaxLabel: "GST / HST" },
+  { code: "GBP", labelEs: "Libra esterlina (GBP)", labelEn: "British Pound (GBP)", defaultLocale: "en-GB", defaultTaxLabel: "VAT" },
+  { code: "MXN", labelEs: "Peso mexicano (MXN)", labelEn: "Mexican Peso (MXN)", defaultLocale: "es-MX", defaultTaxLabel: "IVA" },
+  { code: "ARS", labelEs: "Peso argentino (ARS)", labelEn: "Argentine Peso (ARS)", defaultLocale: "es-AR", defaultTaxLabel: "IVA" },
+  { code: "CLP", labelEs: "Peso chileno (CLP)", labelEn: "Chilean Peso (CLP)", defaultLocale: "es-CL", defaultTaxLabel: "IVA" },
+  { code: "PEN", labelEs: "Sol peruano (PEN)", labelEn: "Peruvian Sol (PEN)", defaultLocale: "es-PE", defaultTaxLabel: "IGV" },
+  { code: "EUR", labelEs: "Euro (EUR)", labelEn: "Euro (EUR)", defaultLocale: "es-ES", defaultTaxLabel: "IVA / VAT" },
 ];
-const roleLabels = {
-  owner: "Propietario",
-  admin: "Administrador",
-  member: "Operario",
-};
+
+const supportedLocales = [
+  { code: "es-CO", label: "Español (Colombia — 1.000)" },
+  { code: "es-MX", label: "Español (México — 1,000.00)" },
+  { code: "es-ES", label: "Español (España — 1.000,00)" },
+  { code: "en-US", label: "English (United States — 1,000.00)" },
+  { code: "en-CA", label: "English (Canada — 1,000.00)" },
+  { code: "en-GB", label: "English (United Kingdom — 1,000.00)" },
+];
 
 export default function SettingsModule({ accessContext = null }) {
+  const { lang, t } = useI18n();
+  const roleLabels = {
+    owner: t("settings.roleOwner"),
+    admin: t("settings.roleAdmin"),
+    member: t("settings.roleMember"),
+  };
   const [settings, setSettings] = useState(defaultWorkshopSettings);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -107,6 +100,8 @@ export default function SettingsModule({ accessContext = null }) {
         business_name: settings.business_name.trim(),
         invoice_prefix: settings.invoice_prefix.trim().toUpperCase(),
         tax_id: (settings.tax_id ?? "").trim(),
+        tax_label: (settings.tax_label ?? "IVA").trim() || "IVA",
+        locale: settings.locale || "es-CO",
       };
       if (
         !Number.isFinite(fiscalSettings.default_vat_rate) ||
@@ -114,16 +109,14 @@ export default function SettingsModule({ accessContext = null }) {
         fiscalSettings.default_vat_rate > 1 ||
         !/^[A-Z0-9-]{2,10}$/.test(fiscalSettings.invoice_prefix)
       ) {
-        throw new Error(
-          "Verifica que la tarifa de IVA esté entre 0% y 100% y que el prefijo tenga 2 a 10 letras, números o guiones.",
-        );
+        throw new Error(t("settings.invalidTaxOrPrefix"));
       }
       await saveWorkshopSettings(fiscalSettings);
       setSettings(fiscalSettings);
       if (section === "preferences") {
-        setPreferencesNotice("Preferencias del taller guardadas.");
+        setPreferencesNotice(t("settings.preferencesSaved"));
       } else {
-        setFiscalNotice("Perfil fiscal guardado correctamente.");
+        setFiscalNotice(t("settings.fiscalSaved"));
       }
     } catch (error) {
       setErrorMessage(
@@ -247,18 +240,41 @@ export default function SettingsModule({ accessContext = null }) {
           }}
         >
           <label>
-            Moneda de presentación
+            {t("settings.currencyLabel")}
+            <select
+              disabled={loading}
+              onChange={(event) => {
+                const nextCode = event.target.value;
+                const match = supportedCurrencies.find((c) => c.code === nextCode);
+                setSettings({
+                  ...settings,
+                  currency_code: nextCode,
+                  locale: match?.defaultLocale ?? settings.locale,
+                  tax_label: match?.defaultTaxLabel ?? settings.tax_label,
+                });
+              }}
+              value={settings.currency_code}
+            >
+              {supportedCurrencies.map((item) => (
+                <option key={item.code} value={item.code}>
+                  {lang === "en" ? item.labelEn : item.labelEs}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            {t("settings.localeLabel")}
             <select
               disabled={loading}
               onChange={(event) =>
                 setSettings({
                   ...settings,
-                  currency_code: event.target.value,
+                  locale: event.target.value,
                 })
               }
-              value={settings.currency_code}
+              value={settings.locale ?? "es-CO"}
             >
-              {supportedCurrencies.map(({ code, label }) => (
+              {supportedLocales.map(({ code, label }) => (
                 <option key={code} value={code}>
                   {label}
                 </option>
@@ -266,7 +282,7 @@ export default function SettingsModule({ accessContext = null }) {
             </select>
           </label>
           <label>
-            Tarifa de mano de obra / postprocesamiento ({settings.currency_code} / h)
+            {t("settings.laborRate", { currency: settings.currency_code })}
             <input
               disabled={loading}
               min="0"
@@ -276,15 +292,11 @@ export default function SettingsModule({ accessContext = null }) {
                   labor_rate_per_hour: Number(event.target.value),
                 })
               }
-              step="1"
+              step="0.01"
               type="number"
               value={settings.labor_rate_per_hour}
             />
           </label>
-          <p className="message info">
-            La selección define el formato de importes en los módulos. No
-            convierte valores existentes ni cambia el valor numérico guardado.
-          </p>
           {preferencesNotice && (
             <p className="message success" role="status">
               {preferencesNotice}
@@ -296,7 +308,7 @@ export default function SettingsModule({ accessContext = null }) {
             type="submit"
           >
             <Save size={16} />
-            {busy ? "Guardando…" : "Guardar configuración"}
+            {busy ? t("common.saving") : t("settings.savePreferences")}
           </button>
         </form>
       </section>
@@ -306,11 +318,8 @@ export default function SettingsModule({ accessContext = null }) {
             <span className="stat-icon blue">
               <Settings2 size={18} />
             </span>
-            <h2>Perfil fiscal de Colombia</h2>
-            <p className="muted">
-              La tarifa y responsabilidad se guardan con cada nuevo pedido;
-              cambiar el perfil no altera cotizaciones anteriores.
-            </p>
+            <h2>{t("settings.fiscalTitle")}</h2>
+            <p className="muted">{t("settings.subtitle")}</p>
           </div>
         </div>
         <form
@@ -320,7 +329,7 @@ export default function SettingsModule({ accessContext = null }) {
           }}
         >
           <label>
-            Tipo de entidad
+            {t("settings.entityType")}
             <select
               disabled={loading}
               onChange={(event) =>
@@ -328,12 +337,12 @@ export default function SettingsModule({ accessContext = null }) {
               }
               value={settings.entity_type}
             >
-              <option value="NATURAL_PERSON">Persona natural</option>
-              <option value="JURIDICAL_PERSON_SAS">Persona jurídica (SAS)</option>
+              <option value="NATURAL_PERSON">{t("settings.entityNatural")}</option>
+              <option value="JURIDICAL_PERSON_SAS">{t("settings.entityCompany")}</option>
             </select>
           </label>
           <label>
-            Razón social o nombre comercial
+            {t("settings.businessName")}
             <input
               disabled={loading}
               maxLength={160}
@@ -344,7 +353,7 @@ export default function SettingsModule({ accessContext = null }) {
             />
           </label>
           <label>
-            NIT o identificación (opcional)
+            {t("settings.taxId")}
             <input
               disabled={loading}
               maxLength={40}
@@ -355,7 +364,7 @@ export default function SettingsModule({ accessContext = null }) {
             />
           </label>
           <label>
-            Régimen tributario configurado
+            {t("settings.taxRegime")}
             <select
               disabled={loading}
               onChange={(event) =>
@@ -363,13 +372,28 @@ export default function SettingsModule({ accessContext = null }) {
               }
               value={settings.tax_regime}
             >
-              <option value="NOT_APPLICABLE">Sin especificar / no aplica</option>
-              <option value="ORDINARY">Régimen ordinario</option>
-              <option value="SIMPLE">Régimen Simple de Tributación</option>
+              <option value="NOT_APPLICABLE">{t("settings.regimeNotApplicable")}</option>
+              <option value="ORDINARY">{t("settings.regimeOrdinary")}</option>
+              <option value="SIMPLE">{t("settings.regimeSimple")}</option>
             </select>
           </label>
           <label>
-            ¿Responsable de IVA?
+            {t("settings.taxLabelField")}
+            <input
+              disabled={loading}
+              maxLength={24}
+              onChange={(event) =>
+                setSettings({ ...settings, tax_label: event.target.value })
+              }
+              placeholder="IVA / Sales Tax / GST / VAT"
+              value={settings.tax_label ?? "IVA"}
+            />
+          </label>
+          <p className="muted" style={{ marginTop: "-6px", fontSize: "12px" }}>
+            {t("settings.taxLabelHint")}
+          </p>
+          <label>
+            {t("settings.taxApplies", { taxLabel: settings.tax_label || "IVA" })}
             <select
               disabled={loading}
               onChange={(event) =>
@@ -380,12 +404,12 @@ export default function SettingsModule({ accessContext = null }) {
               }
               value={String(settings.is_vat_responsible)}
             >
-              <option value="false">No (perfil actual)</option>
-              <option value="true">Sí</option>
+              <option value="false">{t("settings.taxAppliesNo")}</option>
+              <option value="true">{t("settings.taxAppliesYes")}</option>
             </select>
           </label>
           <label>
-            Tarifa predeterminada de IVA (%)
+            {t("settings.defaultTaxRate", { taxLabel: settings.tax_label || "IVA" })}
             <input
               disabled={loading}
               max="100"
@@ -402,7 +426,7 @@ export default function SettingsModule({ accessContext = null }) {
             />
           </label>
           <label>
-            Prefijo para cotizaciones
+            {t("settings.invoicePrefix")}
             <input
               disabled={loading}
               maxLength={10}
@@ -418,18 +442,6 @@ export default function SettingsModule({ accessContext = null }) {
               value={settings.invoice_prefix}
             />
           </label>
-          <p className="message info">
-            El perfil actual deja el IVA en 0% y lo considera incluido en los
-            costos de compra. La tarifa predeterminada del 19% queda preparada
-            para activarse manualmente al cambiar tu situación tributaria; la
-            app no cambiará el perfil automáticamente en 2027. Confirma tus
-            responsabilidades y fechas con un contador.
-          </p>
-          <p className="message info">
-            Las cotizaciones que se imprimen desde el módulo fiscal son
-            documentos internos y no son factura electrónica DIAN ni documento
-            equivalente validado. El prefijo no es una numeración autorizada.
-          </p>
           {fiscalNotice && (
             <p className="message success" role="status">
               {fiscalNotice}
@@ -441,7 +453,7 @@ export default function SettingsModule({ accessContext = null }) {
             type="submit"
           >
             <Save size={16} />
-            {busy ? "Guardando…" : "Guardar perfil fiscal"}
+            {busy ? t("common.saving") : t("settings.saveFiscal")}
           </button>
         </form>
       </section>

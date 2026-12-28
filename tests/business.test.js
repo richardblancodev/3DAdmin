@@ -5,11 +5,13 @@ import {
   calculateMultiFilamentCost,
   defaultWorkshopSettings,
   estimatePrintCost,
+  formatCurrency,
   nonNegativeNumber,
   normalizeOrderFilaments,
   normalizeOrderHardware,
   roundMoney,
 } from "../src/utils/business.js";
+import { translate } from "../src/i18n/translate.js";
 
 test("roundMoney and nonNegativeNumber sanitize invalid or negative inputs", () => {
   assert.equal(roundMoney(12.345), 12.35);
@@ -234,4 +236,27 @@ test("normalizeOrderHardware sorts rows and normalizes hardware_items", () => {
   assert.equal(rows[1].hardware_item_id, "i2");
   assert.equal(rows[1].item?.name, "Imán 5mm");
   assert.equal(rows[1].total_cost, 3000);
+});
+
+test("formatCurrency uses 2 decimals for USD/CAD/GBP and 0 decimals for COP", () => {
+  const usd = formatCurrency(19.99, "USD", "en-US");
+  const gbp = formatCurrency(25.5, "GBP", "en-GB");
+  const cop = formatCurrency(15123, "COP", "es-CO");
+
+  assert.match(usd, /19\.99/);
+  assert.match(gbp, /25\.50/);
+  assert.ok(!cop.endsWith(",00") && !cop.endsWith(".00"));
+});
+
+test("translate supports Spanish, English, and variable interpolation", () => {
+  assert.equal(translate("es", "nav.orders"), "Pedidos");
+  assert.equal(translate("en", "nav.orders"), "Orders");
+  assert.equal(
+    translate("en", "settings.defaultTaxRate", { taxLabel: "Sales Tax" }),
+    "Default Sales Tax rate (%)",
+  );
+  assert.equal(
+    translate("es", "settings.defaultTaxRate", { taxLabel: "IVA" }),
+    "Tarifa predeterminada de IVA (%)",
+  );
 });

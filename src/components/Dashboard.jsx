@@ -7,17 +7,17 @@ import {
   Clock3,
   Layers3,
 } from "lucide-react";
+import { useI18n } from "../i18n";
 import { getWorkOrders, getWorkshopSettings } from "../services/business";
 import { getOrderRefunds } from "../services/payments";
-import { defaultWorkshopSettings, formatCurrency } from "../utils/business";
-const statusLabels = {
-  pending: "Pendiente",
-  printing: "En impresión",
-  post_processing: "Post-procesamiento",
-  delivered: "Entregado",
-  cancelled: "Cancelado",
-};
+import {
+  defaultWorkshopSettings,
+  formatCurrency,
+  getCurrencyLocale,
+} from "../utils/business";
+
 export default function Dashboard({ rolls, onNavigate }) {
+  const { t } = useI18n();
   const [orders, setOrders] = useState([]);
   const [refunds, setRefunds] = useState([]);
   const [settings, setSettings] = useState(defaultWorkshopSettings);
@@ -58,7 +58,9 @@ export default function Dashboard({ rolls, onNavigate }) {
           : total,
       0,
     );
-  const fmt = (amount) => formatCurrency(amount, settings.currency_code);
+  const fmt = (amount) =>
+    formatCurrency(amount, settings.currency_code, settings.locale);
+  const numberLocale = getCurrencyLocale(settings.currency_code, settings.locale);
   const remainingWeight = rolls.reduce(
     (total, roll) => total + Number(roll.remaining_weight_g ?? 0),
     0,
@@ -67,15 +69,13 @@ export default function Dashboard({ rolls, onNavigate }) {
     <section className="module-page">
       <div className="page-heading">
         <div>
-          <p className="eyebrow">RESUMEN DEL TALLER</p>
-          <h1>Panel general</h1>
-          <p className="muted">
-            Una vista rápida del inventario y la producción.
-          </p>
+          <p className="eyebrow">{t("dashboard.eyebrow")}</p>
+          <h1>{t("dashboard.title")}</h1>
+          <p className="muted">{t("dashboard.subtitle")}</p>
         </div>
         <button className="button primary" onClick={() => onNavigate("orders")}>
           <ClipboardList size={16} />
-          Ir a pedidos
+          {t("dashboard.goOrders")}
         </button>
       </div>
       {errorMessage && (
@@ -88,73 +88,65 @@ export default function Dashboard({ rolls, onNavigate }) {
           <span className="stat-icon purple">
             <Layers3 size={18} />
           </span>
-          <span className="stat-label">Bobinas registradas</span>
+          <span className="stat-label">{t("inventory.tabFilaments")}</span>
           <strong>{rolls.length}</strong>
-          <small>Inventario de filamentos</small>
         </article>
         <article className="stat-card">
           <span className="stat-icon blue">
             <Box size={18} />
           </span>
-          <span className="stat-label">Filamento disponible</span>
+          <span className="stat-label">{t("dashboard.totalFilament")}</span>
           <strong>
-            {new Intl.NumberFormat("es-CO", {
+            {new Intl.NumberFormat(numberLocale, {
               maximumFractionDigits: 0,
             }).format(remainingWeight)}{" "}
             <small>g</small>
           </strong>
-          <small>Peso restante total</small>
         </article>
         <article className="stat-card">
           <span className="stat-icon purple">
             <Clock3 size={18} />
           </span>
-          <span className="stat-label">Pedidos en producción</span>
+          <span className="stat-label">{t("dashboard.activeOrders")}</span>
           <strong>{loading ? "—" : activeOrders}</strong>
-          <small>Pendientes de entregar</small>
         </article>
         <article className="stat-card">
           <span className="stat-icon green">
             <BadgeCheck size={18} />
           </span>
-          <span className="stat-label">
-            Ventas tras reembolsos (incl. IVA)
-          </span>
+          <span className="stat-label">{t("dashboard.totalRevenue")}</span>
           <strong>{loading ? "—" : fmt(deliveredRevenue)}</strong>
-          <small>Descuenta reembolsos de productos devueltos</small>
         </article>
       </div>
       <section className="inventory-panel dashboard-panel">
         <div className="panel-heading">
           <div>
-            <h2>Actividad reciente</h2>
-            <p className="muted">Últimos pedidos creados en el taller.</p>
+            <h2>{t("dashboard.recentOrders")}</h2>
           </div>
           <button className="inline-link" onClick={() => onNavigate("orders")}>
-            Ver pedidos <ArrowRight size={14} />
+            {t("dashboard.goOrders")} <ArrowRight size={14} />
           </button>
         </div>
         {loading ? (
           <div className="empty-state">
             <span className="spinner" />
-            Cargando resumen…
+            {t("common.loading")}
           </div>
         ) : orders.length === 0 ? (
           <div className="empty-state">
             <ClipboardList size={30} />
-            <strong>Aún no hay actividad</strong>
-            <span>Al crear pedidos, aparecerán aquí.</span>
+            <strong>{t("orders.empty")}</strong>
           </div>
         ) : (
           <div className="table-scroll">
             <table>
               <thead>
                 <tr>
-                  <th>Pedido</th>
-                  <th>Cliente</th>
-                  <th>Fecha</th>
-                  <th>Estado</th>
-                  <th>Venta</th>
+                  <th>{t("fiscal.order")}</th>
+                  <th>{t("fiscal.customer")}</th>
+                  <th>{t("common.date")}</th>
+                  <th>{t("common.status")}</th>
+                  <th>{t("common.total")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -165,11 +157,13 @@ export default function Dashboard({ rolls, onNavigate }) {
                     </td>
                     <td>{order.customer_name}</td>
                     <td>
-                      {new Date(order.created_at).toLocaleDateString("es-CO")}
+                      {new Date(order.created_at).toLocaleDateString(
+                        numberLocale,
+                      )}
                     </td>
                     <td>
                       <span className={`order-status ${order.status}`}>
-                        {statusLabels[order.status]}
+                        {t(`statuses.${order.status}`) || order.status}
                       </span>
                     </td>
                     <td>{fmt(order.sale_price)}</td>
@@ -184,16 +178,14 @@ export default function Dashboard({ rolls, onNavigate }) {
         <button onClick={() => onNavigate("inventory")}>
           <Layers3 size={16} />
           <span>
-            <strong>Revisar inventario</strong>
-            <small>Consulta filamentos y existencias</small>
+            <strong>{t("dashboard.goInventory")}</strong>
           </span>
           <ArrowRight size={15} />
         </button>
         <button onClick={() => onNavigate("costs")}>
           <Box size={16} />
           <span>
-            <strong>Calcular un precio</strong>
-            <small>Estima el costo de impresión</small>
+            <strong>{t("dashboard.goCalculator")}</strong>
           </span>
           <ArrowRight size={15} />
         </button>

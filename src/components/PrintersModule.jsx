@@ -99,7 +99,8 @@ export default function PrintersModule() {
     setEditing(printer);
     setShowForm(true);
   }
-  const fmt = (amount) => formatCurrency(amount, settings.currency_code);
+  const fmt = (amount) =>
+    formatCurrency(amount, settings.currency_code, settings.locale);
   return (
     <section className="module-page">
       <div className="page-heading">

@@ -138,7 +138,8 @@ export default function ProductReturnsModule() {
             (refundedByProductReturns.get(selectedOrder.id) ?? 0),
         )
       : 0;
-  const fmt = (amount) => formatCurrency(amount, settings.currency_code);
+  const fmt = (amount) =>
+    formatCurrency(amount, settings.currency_code, settings.locale);
 
   async function handleSubmit(event) {
     event.preventDefault();

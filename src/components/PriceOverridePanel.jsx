@@ -1,52 +1,53 @@
 import { AlertTriangle, RotateCcw, SlidersHorizontal } from "lucide-react";
+import { useI18n } from "../i18n";
 import { formatCurrency, formatPercent } from "../utils/business";
-
-const modes = [
-  { id: "none", label: "Precio sugerido" },
-  { id: "fixed", label: "Precio fijo" },
-  { id: "amount", label: "Monto (+/-)" },
-  { id: "percent", label: "Porcentaje (+/-)" },
-];
 
 export default function PriceOverridePanel({
   pricing,
   totalCost,
   currencyCode = "COP",
+  locale = null,
   isVatResponsible = false,
+  taxLabel = "IVA",
   mode,
   value,
   onModeChange,
   onValueChange,
   onReset,
 }) {
-  const fmt = (amount) => formatCurrency(amount, currencyCode);
+  const { t } = useI18n();
+  const fmt = (amount) => formatCurrency(amount, currencyCode, locale);
   const hasOverride = mode !== "none";
   const diffSign = pricing.adjustmentAmount > 0 ? "+" : "";
   const pctSign = pricing.adjustmentPercent > 0 ? "+" : "";
 
+  const modes = [
+    { id: "none", label: t("priceOverride.modeNone") },
+    { id: "fixed", label: t("priceOverride.modeFixed") },
+    { id: "amount", label: t("priceOverride.modeAmount") },
+    { id: "percent", label: t("priceOverride.modePercent") },
+  ];
+
   const inputMeta = {
     fixed: {
       label: isVatResponsible
-        ? `Precio final manual antes de IVA (${currencyCode})`
-        : `Precio final manual (${currencyCode})`,
+        ? `${t("priceOverride.modeFixed")} (${currencyCode})`
+        : `${t("priceOverride.modeFixed")} (${currencyCode})`,
       placeholder: String(Math.round(pricing.suggestedSubtotal)),
       min: "0",
-      step: "1",
-      helper: "Reemplaza directamente el precio sugerido total.",
+      step: "0.01",
     },
     amount: {
-      label: `Ajuste en monto (${currencyCode})`,
-      placeholder: "Ej. -5000 para descuento o +10000 para recargo",
+      label: `${t("priceOverride.modeAmount")} (${currencyCode})`,
+      placeholder: "-10 / +25",
       min: undefined,
-      step: "1",
-      helper: "Usa valores negativos para descuento o positivos para subir el precio.",
+      step: "0.01",
     },
     percent: {
-      label: "Ajuste en porcentaje (%)",
-      placeholder: "Ej. -10 para -10% o +15 para +15%",
+      label: t("priceOverride.modePercent"),
+      placeholder: "-10 / +15",
       min: undefined,
       step: "0.5",
-      helper: "Porcentaje aplicado sobre el precio sugerido automático.",
     },
   };
 
@@ -58,12 +59,7 @@ export default function PriceOverridePanel({
         <div className="price-override-title">
           <SlidersHorizontal size={16} />
           <div>
-            <strong>Ajuste manual del precio final</strong>
-            <small>
-              {isVatResponsible
-                ? "El ajuste aplica antes de IVA y recalcula el impuesto automáticamente."
-                : "Personaliza el precio para descuento o mayor ganancia sin perder el sugerido."}
-            </small>
+            <strong>{t("priceOverride.title")}</strong>
           </div>
         </div>
         {hasOverride && (
@@ -73,18 +69,14 @@ export default function PriceOverridePanel({
             type="button"
           >
             <RotateCcw size={14} />
-            Restablecer al sugerido
+            {t("priceOverride.reset")}
           </button>
         )}
       </div>
 
       <div className="price-comparison-grid">
         <div className="price-comparison-card">
-          <span>
-            {isVatResponsible
-              ? "Precio sugerido (sin IVA)"
-              : "Precio sugerido"}
-          </span>
+          <span>{t("priceOverride.suggestedLabel")}</span>
           <strong className={pricing.isAdjusted ? "price-struck" : ""}>
             {fmt(pricing.suggestedSubtotal)}
           </strong>
@@ -92,21 +84,13 @@ export default function PriceOverridePanel({
         <div
           className={`price-comparison-card final ${pricing.isAdjusted ? "adjusted" : ""}`}
         >
-          <span>
-            {isVatResponsible
-              ? pricing.isAdjusted
-                ? "Precio final ajustado (sin IVA)"
-                : "Subtotal final (sin IVA)"
-              : pricing.isAdjusted
-                ? "Precio final ajustado"
-                : "Precio final"}
-          </span>
+          <span>{t("priceOverride.adjustedSubtotalLabel")}</span>
           <strong>{fmt(pricing.finalSubtotal)}</strong>
         </div>
       </div>
 
       <div
-        aria-label="Modo de ajuste de precio"
+        aria-label={t("priceOverride.title")}
         className="override-mode-tabs"
         role="group"
       >
@@ -137,18 +121,17 @@ export default function PriceOverridePanel({
               value={value}
             />
           </label>
-          <small className="muted">{activeMeta.helper}</small>
         </div>
       )}
 
       <div className="override-metrics">
         <div>
-          <span>Costo total estimado</span>
+          <span>{t("calculator.totalCost")}</span>
           <strong>{fmt(totalCost)}</strong>
         </div>
         {pricing.isAdjusted && (
           <div>
-            <span>Ajuste aplicado</span>
+            <span>{t("priceOverride.modeAmount")}</span>
             <strong
               className={
                 pricing.adjustmentAmount < 0 ? "text-orange" : "text-green"
@@ -161,13 +144,13 @@ export default function PriceOverridePanel({
           </div>
         )}
         <div>
-          <span>Ganancia neta</span>
+          <span>{t("priceOverride.netProfitLabel")}</span>
           <strong className={pricing.netProfit < 0 ? "text-danger" : "text-green"}>
             {fmt(pricing.netProfit)}
           </strong>
         </div>
         <div>
-          <span>Margen real (sobre costo)</span>
+          <span>{t("priceOverride.realMarginLabel")}</span>
           <strong
             className={
               pricing.isBelowCost
@@ -183,11 +166,16 @@ export default function PriceOverridePanel({
         {isVatResponsible && (
           <>
             <div>
-              <span>IVA ({(pricing.vatRate * 100).toFixed(2)}%)</span>
+              <span>
+                {t("priceOverride.taxLabel", {
+                  taxLabel,
+                  rate: (pricing.vatRate * 100).toFixed(2),
+                })}
+              </span>
               <strong>{fmt(pricing.vatAmount)}</strong>
             </div>
             <div className="override-grand-total">
-              <span>Total final con IVA</span>
+              <span>{t("priceOverride.finalTotalLabel")}</span>
               <strong>{fmt(pricing.finalTotal)}</strong>
             </div>
           </>
@@ -197,11 +185,7 @@ export default function PriceOverridePanel({
       {pricing.isBelowCost && (
         <div className="message warning" role="alert">
           <AlertTriangle size={15} />
-          <span>
-            Estás cotizando por debajo del costo estimado (pérdida de{" "}
-            <strong>{fmt(Math.abs(pricing.netProfit))}</strong>). Verifica antes
-            de guardar.
-          </span>
+          <span>{t("priceOverride.belowCostWarning")}</span>
         </div>
       )}
     </div>

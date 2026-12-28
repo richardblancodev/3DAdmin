@@ -79,7 +79,8 @@ export default function CatalogModule() {
     setEditing(product);
     setShowForm(true);
   }
-  const fmt = (amount) => formatCurrency(amount, settings.currency_code);
+  const fmt = (amount) =>
+    formatCurrency(amount, settings.currency_code, settings.locale);
   async function handleDelete(product) {
     if (
       !window.confirm(

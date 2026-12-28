@@ -189,12 +189,12 @@ export default function FilamentForm({
                     disabled={!fiscalSettings?.is_vat_responsible}
                     value="deductible"
                   >
-                    IVA descontable (perfil responsable de IVA)
+                    {(fiscalSettings?.tax_label ?? "IVA")} descontable
                   </option>
                 </select>
               </label>
               <label>
-                IVA de la factura ({fiscalSettings?.currency_code ?? "COP"})
+                {fiscalSettings?.tax_label ?? "IVA"} ({fiscalSettings?.currency_code ?? "COP"})
                 <input
                   defaultValue="0"
                   min="0"

@@ -1,8 +1,11 @@
 import { useState } from "react";
+import { useI18n } from "../i18n";
 import appLogo from "../image/3D Admin Logo.svg";
 import { supabase } from "../lib/supabase";
+import LanguageSwitcher from "./LanguageSwitcher";
 
 export default function AuthForm() {
+  const { t } = useI18n();
   const [mode, setMode] = useState("login"); // 'login' | 'reset'
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -26,9 +29,7 @@ export default function AuthForm() {
           setErrorMessage(error.message);
           return;
         }
-        setNotice(
-          "Si el correo existe en el sistema, recibirás un enlace para restablecer tu contraseña.",
-        );
+        setNotice(t("auth.recoverySent"));
       } else {
         const result = await supabase.auth.signInWithPassword({
           email: email.trim(),
@@ -41,9 +42,7 @@ export default function AuthForm() {
       }
     } catch (error) {
       setErrorMessage(
-        error instanceof Error
-          ? error.message
-          : "No se pudo conectar con Supabase.",
+        error instanceof Error ? error.message : t("auth.accessUnavailableFallback"),
       );
     } finally {
       setBusy(false);
@@ -53,16 +52,17 @@ export default function AuthForm() {
   return (
     <main className="auth-page">
       <section className="auth-card">
+        <div className="auth-lang-row">
+          <LanguageSwitcher compact />
+        </div>
         <img alt="3D Admin" className="auth-logo" src={appLogo} />
-        <h1>{mode === "reset" ? "Recuperar acceso" : "Bienvenido"}</h1>
-        <p className="muted">
-          {mode === "reset"
-            ? "Ingresa tu correo para recibir un enlace de restablecimiento."
-            : "Accede al espacio de trabajo de tu empresa de impresión 3D."}
-        </p>
+        <h1>
+          {mode === "reset" ? t("auth.forgotPassword") : t("auth.loginTitle")}
+        </h1>
+        <p className="muted">{t("auth.loginSubtitle")}</p>
         <form className="form-stack" onSubmit={handleSubmit}>
           <label>
-            Correo electrónico
+            {t("auth.email")}
             <input
               type="email"
               autoComplete="email"
@@ -73,7 +73,7 @@ export default function AuthForm() {
           </label>
           {mode === "login" && (
             <label>
-              Contraseña
+              {t("auth.password")}
               <input
                 type="password"
                 autoComplete="current-password"
@@ -99,10 +99,10 @@ export default function AuthForm() {
             type="submit"
           >
             {busy
-              ? "Procesando…"
+              ? t("auth.signingIn")
               : mode === "reset"
-                ? "Enviar enlace de recuperación"
-                : "Iniciar sesión"}
+                ? t("auth.sendRecovery")
+                : t("auth.signIn")}
           </button>
         </form>
         <div className="auth-footer-actions">
@@ -116,13 +116,10 @@ export default function AuthForm() {
             type="button"
           >
             {mode === "login"
-              ? "¿Olvidaste tu contraseña?"
-              : "Volver a iniciar sesión"}
+              ? t("auth.forgotPassword")
+              : t("auth.backToLogin")}
           </button>
         </div>
-        <p className="muted auth-invite-note">
-          El acceso es por invitación del administrador de tu empresa o plataforma.
-        </p>
       </section>
     </main>
   );

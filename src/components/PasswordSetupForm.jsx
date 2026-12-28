@@ -1,7 +1,10 @@
 import { useState } from "react";
+import { useI18n } from "../i18n";
 import { supabase } from "../lib/supabase";
+import LanguageSwitcher from "./LanguageSwitcher";
 
 export default function PasswordSetupForm({ onComplete }) {
+  const { t } = useI18n();
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
@@ -10,11 +13,11 @@ export default function PasswordSetupForm({ onComplete }) {
   async function handleSubmit(event) {
     event.preventDefault();
     if (!supabase) {
-      setErrorMessage("Supabase no está configurado.");
+      setErrorMessage(t("auth.supabaseMissingTitle"));
       return;
     }
     if (password !== confirmation) {
-      setErrorMessage("Las contraseñas no coinciden.");
+      setErrorMessage(t("auth.passwordMismatch"));
       return;
     }
     setBusy(true);
@@ -30,9 +33,7 @@ export default function PasswordSetupForm({ onComplete }) {
       await onComplete();
     } catch (error) {
       setErrorMessage(
-        error instanceof Error
-          ? error.message
-          : "No se pudo establecer la contraseña.",
+        error instanceof Error ? error.message : t("auth.savePassword"),
       );
     } finally {
       setBusy(false);
@@ -42,16 +43,16 @@ export default function PasswordSetupForm({ onComplete }) {
   return (
     <main className="auth-page">
       <section className="auth-card">
+        <div className="auth-lang-row">
+          <LanguageSwitcher compact />
+        </div>
         <div className="brand-mark">3D</div>
-        <p className="eyebrow">ACTIVACIÓN DE CUENTA</p>
-        <h1>Establece tu contraseña</h1>
-        <p className="muted">
-          Al continuar, tu cuenta quedará asociada a la empresa indicada en la
-          invitación.
-        </p>
+        <p className="eyebrow">{t("auth.passwordSetupEyebrow")}</p>
+        <h1>{t("auth.passwordSetupTitle")}</h1>
+        <p className="muted">{t("auth.passwordSetupBody")}</p>
         <form className="form-stack" onSubmit={handleSubmit}>
           <label>
-            Nueva contraseña
+            {t("auth.newPassword")}
             <input
               autoComplete="new-password"
               minLength={8}
@@ -62,7 +63,7 @@ export default function PasswordSetupForm({ onComplete }) {
             />
           </label>
           <label>
-            Confirmar contraseña
+            {t("auth.confirmPassword")}
             <input
               autoComplete="new-password"
               minLength={8}
@@ -82,7 +83,7 @@ export default function PasswordSetupForm({ onComplete }) {
             disabled={busy}
             type="submit"
           >
-            {busy ? "Guardando…" : "Activar cuenta"}
+            {busy ? t("auth.savingPassword") : t("auth.savePassword")}
           </button>
         </form>
       </section>
