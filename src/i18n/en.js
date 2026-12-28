@@ -133,6 +133,10 @@ const en = {
     subtitle:
       "Configure currency, regional formatting, energy/labor rates, and your workshop tax profile.",
     workshopPrefsTitle: "Operation & currency preferences",
+    countryPreset: "Quick country preset (optional)",
+    selectCountryPreset: "Select a country to auto-fill currency, format & tax",
+    countryPresetHint:
+      "Auto-fills currency, regional format, tax label, and standard rate. You can adjust any field manually.",
     currencyLabel: "Primary currency",
     localeLabel: "Regional format (numbers & dates)",
     energyRate: "Electricity rate ({currency} / kWh)",
@@ -144,7 +148,7 @@ const en = {
     preferencesSaved: "Workshop preferences saved.",
     fiscalTitle: "Tax & business profile",
     businessName: "Business or legal name",
-    taxId: "Tax ID (EIN / VAT No. / BN / NIT)",
+    taxId: "Tax ID (EIN / VAT No. / BN / RFC / RUC / NIF)",
     entityType: "Entity type",
     taxRegime: "Tax regime",
     taxApplies: "Charge sales tax ({taxLabel})?",

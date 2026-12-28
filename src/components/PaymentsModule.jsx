@@ -86,8 +86,8 @@ function createCollectionAccountHtml(order, settings, paid, balance) {
         <tr class="balance"><th>Saldo por cobrar</th><td>${escapeHtml(fmt(balance))}</td></tr>
       </tbody>
     </table>
-    <div class="notice">CUENTA DE COBRO — NO ES FACTURA ELECTRÓNICA NI DOCUMENTO EQUIVALENTE VALIDADO POR LA DIAN</div>
-    <footer>Documento informativo para solicitar el pago del saldo indicado. No acredita el pago, autorización de numeración ni validación ante la DIAN. Verifica los requisitos tributarios aplicables con tu contador.</footer>
+    <div class="notice">DOCUMENTO INTERNO — NO ES FACTURA FISCAL OFICIAL</div>
+    <footer>Documento informativo para solicitar el pago del saldo indicado. Verifica los requisitos tributarios aplicables en tu país con tu contador.</footer>
   </body>
 </html>`;
 }

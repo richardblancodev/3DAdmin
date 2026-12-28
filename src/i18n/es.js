@@ -133,6 +133,10 @@ const es = {
     subtitle:
       "Define la moneda, el formato regional, los costos base de energía/mano de obra y el perfil fiscal de tu taller.",
     workshopPrefsTitle: "Preferencias de operación y moneda",
+    countryPreset: "Configuración rápida por país (opcional)",
+    selectCountryPreset: "Selecciona un país para autocompletar moneda, formato e impuesto",
+    countryPresetHint:
+      "Autocompleta moneda, formato regional, nombre del impuesto y tarifa estándar. Puedes ajustar cualquier campo manualmente.",
     currencyLabel: "Moneda principal",
     localeLabel: "Formato regional (números y fechas)",
     energyRate: "Tarifa de energía ({currency} / kWh)",
@@ -144,7 +148,7 @@ const es = {
     preferencesSaved: "Preferencias del taller guardadas.",
     fiscalTitle: "Perfil fiscal e impuestos",
     businessName: "Nombre comercial o razón social",
-    taxId: "ID fiscal (NIT / Tax ID / EIN / VAT No.)",
+    taxId: "ID fiscal (RFC / RUC / CUIT / NIF / NIT / EIN / VAT)",
     entityType: "Tipo de entidad",
     taxRegime: "Régimen fiscal",
     taxApplies: "¿Aplica impuesto sobre ventas ({taxLabel})?",

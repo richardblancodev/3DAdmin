@@ -308,7 +308,13 @@ const CURRENCY_DEFAULT_LOCALES = {
   ARS: "es-AR",
   CLP: "es-CL",
   PEN: "es-PE",
+  VES: "es-VE",
   EUR: "es-ES",
+  UYU: "es-UY",
+  BOB: "es-BO",
+  CRC: "es-CR",
+  DOP: "es-DO",
+  GTQ: "es-GT",
 };
 
 export function getCurrencyLocale(currencyCode = "COP", preferredLocale = null) {

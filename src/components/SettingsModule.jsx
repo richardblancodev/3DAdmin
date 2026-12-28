@@ -13,23 +13,44 @@ import { defaultWorkshopSettings } from "../utils/business";
 
 const supportedCurrencies = [
   { code: "COP", labelEs: "Peso colombiano (COP)", labelEn: "Colombian Peso (COP)", defaultLocale: "es-CO", defaultTaxLabel: "IVA" },
+  { code: "MXN", labelEs: "Peso mexicano (MXN)", labelEn: "Mexican Peso (MXN)", defaultLocale: "es-MX", defaultTaxLabel: "IVA" },
+  { code: "PEN", labelEs: "Sol peruano (PEN)", labelEn: "Peruvian Sol (PEN)", defaultLocale: "es-PE", defaultTaxLabel: "IGV" },
+  { code: "ARS", labelEs: "Peso argentino (ARS)", labelEn: "Argentine Peso (ARS)", defaultLocale: "es-AR", defaultTaxLabel: "IVA" },
+  { code: "CLP", labelEs: "Peso chileno (CLP)", labelEn: "Chilean Peso (CLP)", defaultLocale: "es-CL", defaultTaxLabel: "IVA" },
+  { code: "VES", labelEs: "Bolívar venezolano (VES)", labelEn: "Venezuelan Bolívar (VES)", defaultLocale: "es-VE", defaultTaxLabel: "IVA" },
+  { code: "EUR", labelEs: "Euro (EUR)", labelEn: "Euro (EUR)", defaultLocale: "es-ES", defaultTaxLabel: "IVA" },
   { code: "USD", labelEs: "Dólar estadounidense (USD)", labelEn: "US Dollar (USD)", defaultLocale: "en-US", defaultTaxLabel: "Sales Tax" },
   { code: "CAD", labelEs: "Dólar canadiense (CAD)", labelEn: "Canadian Dollar (CAD)", defaultLocale: "en-CA", defaultTaxLabel: "GST / HST" },
   { code: "GBP", labelEs: "Libra esterlina (GBP)", labelEn: "British Pound (GBP)", defaultLocale: "en-GB", defaultTaxLabel: "VAT" },
-  { code: "MXN", labelEs: "Peso mexicano (MXN)", labelEn: "Mexican Peso (MXN)", defaultLocale: "es-MX", defaultTaxLabel: "IVA" },
-  { code: "ARS", labelEs: "Peso argentino (ARS)", labelEn: "Argentine Peso (ARS)", defaultLocale: "es-AR", defaultTaxLabel: "IVA" },
-  { code: "CLP", labelEs: "Peso chileno (CLP)", labelEn: "Chilean Peso (CLP)", defaultLocale: "es-CL", defaultTaxLabel: "IVA" },
-  { code: "PEN", labelEs: "Sol peruano (PEN)", labelEn: "Peruvian Sol (PEN)", defaultLocale: "es-PE", defaultTaxLabel: "IGV" },
-  { code: "EUR", labelEs: "Euro (EUR)", labelEn: "Euro (EUR)", defaultLocale: "es-ES", defaultTaxLabel: "IVA / VAT" },
 ];
 
 const supportedLocales = [
   { code: "es-CO", label: "Español (Colombia — 1.000)" },
   { code: "es-MX", label: "Español (México — 1,000.00)" },
+  { code: "es-PE", label: "Español (Perú — 1,000.00)" },
+  { code: "es-AR", label: "Español (Argentina — 1.000,00)" },
+  { code: "es-CL", label: "Español (Chile — 1.000)" },
+  { code: "es-EC", label: "Español (Ecuador — 1,000.00)" },
+  { code: "es-VE", label: "Español (Venezuela — 1.000,00)" },
   { code: "es-ES", label: "Español (España — 1.000,00)" },
   { code: "en-US", label: "English (United States — 1,000.00)" },
   { code: "en-CA", label: "English (Canada — 1,000.00)" },
   { code: "en-GB", label: "English (United Kingdom — 1,000.00)" },
+];
+
+const countryPresets = [
+  { id: "CO", labelEs: "Colombia (COP · IVA 19%)", labelEn: "Colombia (COP · IVA 19%)", currency_code: "COP", locale: "es-CO", tax_label: "IVA", default_vat_rate: 0.19 },
+  { id: "MX", labelEs: "México (MXN · IVA 16%)", labelEn: "Mexico (MXN · IVA 16%)", currency_code: "MXN", locale: "es-MX", tax_label: "IVA", default_vat_rate: 0.16 },
+  { id: "PE", labelEs: "Perú (PEN · IGV 18%)", labelEn: "Peru (PEN · IGV 18%)", currency_code: "PEN", locale: "es-PE", tax_label: "IGV", default_vat_rate: 0.18 },
+  { id: "AR", labelEs: "Argentina (ARS · IVA 21%)", labelEn: "Argentina (ARS · IVA 21%)", currency_code: "ARS", locale: "es-AR", tax_label: "IVA", default_vat_rate: 0.21 },
+  { id: "CL", labelEs: "Chile (CLP · IVA 19%)", labelEn: "Chile (CLP · IVA 19%)", currency_code: "CLP", locale: "es-CL", tax_label: "IVA", default_vat_rate: 0.19 },
+  { id: "EC", labelEs: "Ecuador (USD · IVA 15%)", labelEn: "Ecuador (USD · IVA 15%)", currency_code: "USD", locale: "es-EC", tax_label: "IVA", default_vat_rate: 0.15 },
+  { id: "VE_USD", labelEs: "Venezuela — Dólares (USD · IVA 16%)", labelEn: "Venezuela — USD (IVA 16%)", currency_code: "USD", locale: "es-VE", tax_label: "IVA", default_vat_rate: 0.16 },
+  { id: "VE_VES", labelEs: "Venezuela — Bolívares (VES · IVA 16%)", labelEn: "Venezuela — VES (IVA 16%)", currency_code: "VES", locale: "es-VE", tax_label: "IVA", default_vat_rate: 0.16 },
+  { id: "ES", labelEs: "España (EUR · IVA 21%)", labelEn: "Spain (EUR · IVA 21%)", currency_code: "EUR", locale: "es-ES", tax_label: "IVA", default_vat_rate: 0.21 },
+  { id: "US", labelEs: "Estados Unidos (USD · Sales Tax)", labelEn: "United States (USD · Sales Tax)", currency_code: "USD", locale: "en-US", tax_label: "Sales Tax", default_vat_rate: 0 },
+  { id: "CA", labelEs: "Canadá (CAD · GST / HST 5%)", labelEn: "Canada (CAD · GST / HST 5%)", currency_code: "CAD", locale: "en-CA", tax_label: "GST / HST", default_vat_rate: 0.05 },
+  { id: "GB", labelEs: "Reino Unido (GBP · VAT 20%)", labelEn: "United Kingdom (GBP · VAT 20%)", currency_code: "GBP", locale: "en-GB", tax_label: "VAT", default_vat_rate: 0.2 },
 ];
 
 export default function SettingsModule({ accessContext = null }) {
@@ -239,6 +260,36 @@ export default function SettingsModule({ accessContext = null }) {
             void handleSubmit(event, "preferences");
           }}
         >
+          <label>
+            {t("settings.countryPreset")}
+            <select
+              disabled={loading}
+              onChange={(event) => {
+                const preset = countryPresets.find(
+                  (item) => item.id === event.target.value,
+                );
+                if (!preset) return;
+                setSettings({
+                  ...settings,
+                  currency_code: preset.currency_code,
+                  locale: preset.locale,
+                  tax_label: preset.tax_label,
+                  default_vat_rate: preset.default_vat_rate,
+                });
+              }}
+              value=""
+            >
+              <option value="">{t("settings.selectCountryPreset")}</option>
+              {countryPresets.map((preset) => (
+                <option key={preset.id} value={preset.id}>
+                  {lang === "en" ? preset.labelEn : preset.labelEs}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="muted" style={{ marginTop: "-6px", fontSize: "12px" }}>
+            {t("settings.countryPresetHint")}
+          </p>
           <label>
             {t("settings.currencyLabel")}
             <select
