@@ -86,28 +86,35 @@ export async function getWorkOrders() {
   const { data, error } = await client
     .from("orders")
     .select(
-      "id, customer_id, product_id, filament_roll_id, printer_id, customer_name, product_name, quantity, status, due_date, material_cost, energy_cost, machine_wear_cost, labor_cost, extra_cost, filament_grams_per_unit, print_hours_per_unit, post_processing_hours_per_unit, suggested_price, sale_price, sale_subtotal, vat_rate, vat_amount, price_adjustment_mode, price_adjustment_value, price_adjustment_amount, price_adjusted, fiscal_entity_type, is_vat_responsible, fiscal_tax_regime, fiscal_business_name, fiscal_tax_id, document_prefix, currency_code, notes, created_at, order_filaments(id, filament_roll_id, grams_per_unit, unit_cost_per_g, material_cost, sort_order, filament_rolls(id, brand, material, color, initial_weight_g, remaining_weight_g, cost))",
+      "id, customer_id, product_id, filament_roll_id, printer_id, customer_name, product_name, quantity, status, due_date, calculation_mode, material_cost, hardware_cost, energy_cost, machine_wear_cost, labor_cost, extra_cost, filament_grams_per_unit, print_hours_per_unit, post_processing_hours_per_unit, suggested_price, sale_price, sale_subtotal, vat_rate, vat_amount, price_adjustment_mode, price_adjustment_value, price_adjustment_amount, price_adjusted, fiscal_entity_type, is_vat_responsible, fiscal_tax_regime, fiscal_business_name, fiscal_tax_id, document_prefix, currency_code, notes, created_at, order_filaments(id, filament_roll_id, grams_per_unit, total_grams, unit_cost_per_g, material_cost, sort_order, filament_rolls(id, brand, material, color, initial_weight_g, remaining_weight_g, cost)), order_hardware(id, hardware_item_id, quantity_total, unit_cost, total_cost, sort_order, hardware_items(id, name, category, unit, quantity, cost))",
     )
     .order("created_at", { ascending: false });
   if (error)
     throw new Error(`No se pudieron cargar los pedidos: ${error.message}`);
   return data;
 }
-export async function createWorkOrder(input, filaments = []) {
+export async function createWorkOrder(input, filaments = [], hardware = []) {
   const client = requireSupabase();
   const { data, error } = await client.rpc("create_work_order", {
     p_order: input,
     p_filaments: filaments,
+    p_hardware: hardware,
   });
   if (error) throw new Error(`No se pudo crear el pedido: ${error.message}`);
   return data;
 }
-export async function updatePendingWorkOrder(orderId, input, filaments = []) {
+export async function updatePendingWorkOrder(
+  orderId,
+  input,
+  filaments = [],
+  hardware = [],
+) {
   const client = requireSupabase();
   const { error } = await client.rpc("update_pending_work_order", {
     p_order_id: orderId,
     p_order: input,
     p_filaments: filaments,
+    p_hardware: hardware,
   });
   if (error)
     throw new Error(`No se pudo actualizar el pedido: ${error.message}`);
@@ -128,6 +135,7 @@ export async function cancelWorkOrder(
   reason,
   recoveredFilamentGrams = 0,
   recoveredFilaments = null,
+  recoveredHardware = null,
 ) {
   const client = requireSupabase();
   const { error } = await client.rpc("cancel_work_order", {
@@ -135,6 +143,7 @@ export async function cancelWorkOrder(
     p_reason: reason || null,
     p_recovered_filament_g: recoveredFilamentGrams,
     p_recovered_filaments: recoveredFilaments,
+    p_recovered_hardware: recoveredHardware,
   });
   if (error) throw new Error(`No se pudo cancelar el pedido: ${error.message}`);
 }

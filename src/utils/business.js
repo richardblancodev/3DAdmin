@@ -76,31 +76,40 @@ export function estimatePrintCost(
 export function calculateMultiFilamentCost({
   filamentRows = [],
   rolls = [],
+  hardwareRows = [],
+  hardwareItems = [],
   hours = 0,
   settings = defaultWorkshopSettings,
   marginPercent = 0,
   postProcessingHours = 0,
   extraUnitCost = 0,
+  extraCostInput = null,
   quantity = 1,
+  inputMode = "per_unit",
 }) {
   const safeQuantity = Math.max(1, Math.floor(nonNegativeNumber(quantity) || 1));
   const safeHours = nonNegativeNumber(hours);
   const safePostHours = nonNegativeNumber(postProcessingHours);
   const safeMargin = nonNegativeNumber(marginPercent);
-  const safeExtraUnit = nonNegativeNumber(extraUnitCost);
+  const safeExtraInput = nonNegativeNumber(
+    extraCostInput !== null ? extraCostInput : extraUnitCost,
+  );
   const safeSettings = settings ?? defaultWorkshopSettings;
+  const isPerOrder = inputMode === "per_order";
 
   const rollsById = new Map(rolls.map((roll) => [roll.id, roll]));
+  const hardwareById = new Map(hardwareItems.map((item) => [item.id, item]));
 
   const filamentBreakdown = filamentRows.map((row) => {
     const roll = row.filament_roll_id
       ? rollsById.get(row.filament_roll_id) ?? null
       : null;
-    const gramsPerUnit = nonNegativeNumber(row.grams_per_unit);
+    const rawGrams = nonNegativeNumber(row.grams ?? row.grams_per_unit);
+    const totalGrams = isPerOrder ? rawGrams : rawGrams * safeQuantity;
+    const gramsPerUnit = totalGrams / safeQuantity;
     const unitCostPerG = getRollCostPerGram(roll);
-    const costPerUnit = unitCostPerG * gramsPerUnit;
-    const totalGrams = gramsPerUnit * safeQuantity;
-    const totalMaterialCost = costPerUnit * safeQuantity;
+    const totalMaterialCost = unitCostPerG * totalGrams;
+    const costPerUnit = totalMaterialCost / safeQuantity;
     return {
       ...row,
       roll,
@@ -112,56 +121,96 @@ export function calculateMultiFilamentCost({
     };
   });
 
-  const totalGramsPerUnit = filamentBreakdown.reduce(
-    (sum, item) => sum + item.gramsPerUnit,
-    0,
-  );
-  const materialCostPerUnit = filamentBreakdown.reduce(
-    (sum, item) => sum + item.costPerUnit,
-    0,
-  );
-  const energyCostPerUnit =
-    (nonNegativeNumber(safeSettings.printer_power_w) / 1000) *
-    safeHours *
-    nonNegativeNumber(safeSettings.energy_rate_per_kwh);
-  const machineWearCostPerUnit =
-    nonNegativeNumber(safeSettings.machine_wear_per_hour) * safeHours;
-  const laborCostPerUnit =
-    nonNegativeNumber(safeSettings.labor_rate_per_hour) * safePostHours;
+  const hardwareBreakdown = hardwareRows.map((row) => {
+    const item = row.hardware_item_id
+      ? hardwareById.get(row.hardware_item_id) ?? null
+      : null;
+    const rawQty = nonNegativeNumber(row.quantity ?? row.quantity_total);
+    const totalQty = isPerOrder ? rawQty : rawQty * safeQuantity;
+    const qtyPerUnit = totalQty / safeQuantity;
+    const unitCost = nonNegativeNumber(item?.cost);
+    const totalHardwareCost = unitCost * totalQty;
+    const costPerUnit = totalHardwareCost / safeQuantity;
+    return {
+      ...row,
+      item,
+      qtyPerUnit,
+      totalQty,
+      unitCost,
+      costPerUnit,
+      totalHardwareCost,
+    };
+  });
 
-  const unitCost =
-    materialCostPerUnit +
-    energyCostPerUnit +
-    machineWearCostPerUnit +
-    laborCostPerUnit +
-    safeExtraUnit;
+  const totalGrams = filamentBreakdown.reduce(
+    (sum, item) => sum + item.totalGrams,
+    0,
+  );
+  const totalGramsPerUnit = totalGrams / safeQuantity;
+
+  const totalMaterialCostExact = filamentBreakdown.reduce(
+    (sum, item) => sum + item.totalMaterialCost,
+    0,
+  );
+  const totalHardwareCostExact = hardwareBreakdown.reduce(
+    (sum, item) => sum + item.totalHardwareCost,
+    0,
+  );
+
+  const totalPrintHours = isPerOrder ? safeHours : safeHours * safeQuantity;
+  const totalPostHours = isPerOrder
+    ? safePostHours
+    : safePostHours * safeQuantity;
+
+  const totalEnergyCostExact =
+    (nonNegativeNumber(safeSettings.printer_power_w) / 1000) *
+    totalPrintHours *
+    nonNegativeNumber(safeSettings.energy_rate_per_kwh);
+  const totalMachineWearCostExact =
+    nonNegativeNumber(safeSettings.machine_wear_per_hour) * totalPrintHours;
+  const totalLaborCostExact =
+    nonNegativeNumber(safeSettings.labor_rate_per_hour) * totalPostHours;
+  const totalExtraCostExact = isPerOrder
+    ? safeExtraInput
+    : safeExtraInput * safeQuantity;
+
+  const totalCostExact =
+    totalMaterialCostExact +
+    totalHardwareCostExact +
+    totalEnergyCostExact +
+    totalMachineWearCostExact +
+    totalLaborCostExact +
+    totalExtraCostExact;
+
+  const unitCost = totalCostExact / safeQuantity;
   const unitSuggestedPrice = unitCost * (1 + safeMargin / 100);
 
-  const totalCost = roundMoney(unitCost * safeQuantity);
-  const totalSuggestedPrice = roundMoney(unitSuggestedPrice * safeQuantity);
-  const totalMaterialCost = roundMoney(materialCostPerUnit * safeQuantity);
-  const totalEnergyCost = roundMoney(energyCostPerUnit * safeQuantity);
-  const totalMachineWearCost = roundMoney(machineWearCostPerUnit * safeQuantity);
-  const totalLaborCost = roundMoney(laborCostPerUnit * safeQuantity);
-  const totalExtraCost = roundMoney(safeExtraUnit * safeQuantity);
+  const totalCost = roundMoney(totalCostExact);
+  const totalSuggestedPrice = roundMoney(totalCostExact * (1 + safeMargin / 100));
 
   return {
+    inputMode: isPerOrder ? "per_order" : "per_unit",
     quantity: safeQuantity,
     filamentBreakdown,
+    hardwareBreakdown,
     totalGramsPerUnit,
-    totalGrams: totalGramsPerUnit * safeQuantity,
-    materialCostPerUnit,
-    energyCostPerUnit,
-    machineWearCostPerUnit,
-    laborCostPerUnit,
-    extraUnitCost: safeExtraUnit,
+    totalGrams,
+    totalPrintHours,
+    totalPostHours,
+    materialCostPerUnit: totalMaterialCostExact / safeQuantity,
+    hardwareCostPerUnit: totalHardwareCostExact / safeQuantity,
+    energyCostPerUnit: totalEnergyCostExact / safeQuantity,
+    machineWearCostPerUnit: totalMachineWearCostExact / safeQuantity,
+    laborCostPerUnit: totalLaborCostExact / safeQuantity,
+    extraUnitCost: totalExtraCostExact / safeQuantity,
     unitCost,
     unitSuggestedPrice,
-    totalMaterialCost,
-    totalEnergyCost,
-    totalMachineWearCost,
-    totalLaborCost,
-    totalExtraCost,
+    totalMaterialCost: roundMoney(totalMaterialCostExact),
+    totalHardwareCost: roundMoney(totalHardwareCostExact),
+    totalEnergyCost: roundMoney(totalEnergyCostExact),
+    totalMachineWearCost: roundMoney(totalMachineWearCostExact),
+    totalLaborCost: roundMoney(totalLaborCostExact),
+    totalExtraCost: roundMoney(totalExtraCostExact),
     totalCost,
     totalSuggestedPrice,
   };
@@ -271,6 +320,7 @@ export function formatPercent(value, digits = 1) {
 }
 
 export function normalizeOrderFilaments(order) {
+  const qty = Math.max(1, Number(order?.quantity) || 1);
   const rows = Array.isArray(order?.order_filaments)
     ? [...order.order_filaments].sort(
         (a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0),
@@ -281,9 +331,14 @@ export function normalizeOrderFilaments(order) {
       const roll = Array.isArray(row.filament_rolls)
         ? row.filament_rolls[0]
         : row.filament_rolls;
+      const totalGrams =
+        nonNegativeNumber(row.total_grams) > 0
+          ? nonNegativeNumber(row.total_grams)
+          : roundMoney(nonNegativeNumber(row.grams_per_unit) * qty);
       return {
         ...row,
         grams_per_unit: nonNegativeNumber(row.grams_per_unit),
+        total_grams: totalGrams,
         unit_cost_per_g: nonNegativeNumber(row.unit_cost_per_g),
         material_cost: nonNegativeNumber(row.material_cost),
         roll: roll ?? null,
@@ -291,13 +346,13 @@ export function normalizeOrderFilaments(order) {
     });
   }
   if (order?.filament_roll_id && nonNegativeNumber(order.filament_grams_per_unit) > 0) {
-    const qty = Math.max(1, Number(order.quantity) || 1);
-    const totalGrams = nonNegativeNumber(order.filament_grams_per_unit) * qty;
+    const totalGrams = roundMoney(nonNegativeNumber(order.filament_grams_per_unit) * qty);
     return [
       {
         id: `legacy-${order.id}`,
         filament_roll_id: order.filament_roll_id,
         grams_per_unit: nonNegativeNumber(order.filament_grams_per_unit),
+        total_grams: totalGrams,
         unit_cost_per_g:
           totalGrams > 0 ? nonNegativeNumber(order.material_cost) / totalGrams : 0,
         material_cost: nonNegativeNumber(order.material_cost),
@@ -307,4 +362,24 @@ export function normalizeOrderFilaments(order) {
     ];
   }
   return [];
+}
+
+export function normalizeOrderHardware(order) {
+  const rows = Array.isArray(order?.order_hardware)
+    ? [...order.order_hardware].sort(
+        (a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0),
+      )
+    : [];
+  return rows.map((row) => {
+    const item = Array.isArray(row.hardware_items)
+      ? row.hardware_items[0]
+      : row.hardware_items;
+    return {
+      ...row,
+      quantity_total: nonNegativeNumber(row.quantity_total),
+      unit_cost: nonNegativeNumber(row.unit_cost),
+      total_cost: nonNegativeNumber(row.total_cost),
+      item: item ?? null,
+    };
+  });
 }

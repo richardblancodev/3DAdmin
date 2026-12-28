@@ -7,6 +7,7 @@ import {
   estimatePrintCost,
   nonNegativeNumber,
   normalizeOrderFilaments,
+  normalizeOrderHardware,
   roundMoney,
 } from "../src/utils/business.js";
 
@@ -141,4 +142,96 @@ test("normalizeOrderFilaments supports both order_filaments and legacy single-ro
   assert.equal(legacy[0].filament_roll_id, "r1");
   assert.equal(legacy[0].grams_per_unit, 25);
   assert.equal(legacy[0].unit_cost_per_g, 80);
+});
+
+test("calculateMultiFilamentCost supports per_order mode with hardware items", () => {
+  const rolls = [
+    { id: "white", initial_weight_g: 1000, cost: 80000 }, // 80 / g
+    { id: "black", initial_weight_g: 1000, cost: 90000 }, // 90 / g
+  ];
+  const hardwareItems = [
+    { id: "ring", name: "Argolla llavero", cost: 500, unit: "unidad" },
+    { id: "bag", name: "Empaque bolsa", cost: 200, unit: "unidad" },
+  ];
+  const settings = {
+    ...defaultWorkshopSettings,
+    energy_rate_per_kwh: 1000,
+    printer_power_w: 200,
+    machine_wear_per_hour: 1000,
+    labor_rate_per_hour: 4000,
+  };
+
+  // 20 llaveros: 100 g blanco + 100 g negro, 4.5 h totales, 20 argollas + 20 bolsas
+  const result = calculateMultiFilamentCost({
+    filamentRows: [
+      { filament_roll_id: "white", grams: 100 },
+      { filament_roll_id: "black", grams: 100 },
+    ],
+    rolls,
+    hardwareRows: [
+      { hardware_item_id: "ring", quantity: 20 },
+      { hardware_item_id: "bag", quantity: 20 },
+    ],
+    hardwareItems,
+    hours: 4.5,
+    postProcessingHours: 0.5,
+    extraCostInput: 2000,
+    settings,
+    marginPercent: 50,
+    quantity: 20,
+    inputMode: "per_order",
+  });
+
+  // Material: 100*80 + 100*90 = 8000 + 9000 = 17000
+  assert.equal(result.totalGrams, 200);
+  assert.equal(result.totalGramsPerUnit, 10);
+  assert.equal(result.totalMaterialCost, 17000);
+  // Hardware: 20*500 + 20*200 = 14000
+  assert.equal(result.totalHardwareCost, 14000);
+  // Energy: 4.5 * 0.2 kW * 1000 = 900
+  assert.equal(result.totalEnergyCost, 900);
+  // Machine wear: 4.5 * 1000 = 4500
+  assert.equal(result.totalMachineWearCost, 4500);
+  // Labor: 0.5 * 4000 = 2000
+  assert.equal(result.totalLaborCost, 2000);
+  // Extra: 2000
+  assert.equal(result.totalExtraCost, 2000);
+  // Total cost = 17000 + 14000 + 900 + 4500 + 2000 + 2000 = 40400
+  assert.equal(result.totalCost, 40400);
+  // Suggested price with 50% margin = 40400 * 1.5 = 60600
+  assert.equal(result.totalSuggestedPrice, 60600);
+});
+
+test("normalizeOrderHardware sorts rows and normalizes hardware_items", () => {
+  const rows = normalizeOrderHardware({
+    id: "o3",
+    order_hardware: [
+      {
+        id: "h2",
+        hardware_item_id: "i2",
+        quantity_total: 10,
+        unit_cost: 300,
+        total_cost: 3000,
+        sort_order: 1,
+        hardware_items: [{ id: "i2", name: "Imán 5mm", unit: "unidad" }],
+      },
+      {
+        id: "h1",
+        hardware_item_id: "i1",
+        quantity_total: 20,
+        unit_cost: 500,
+        total_cost: 10000,
+        sort_order: 0,
+        hardware_items: { id: "i1", name: "Cadena llavero", unit: "unidad" },
+      },
+    ],
+  });
+
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].hardware_item_id, "i1");
+  assert.equal(rows[0].item?.name, "Cadena llavero");
+  assert.equal(rows[0].quantity_total, 20);
+  assert.equal(rows[1].hardware_item_id, "i2");
+  assert.equal(rows[1].item?.name, "Imán 5mm");
+  assert.equal(rows[1].total_cost, 3000);
 });

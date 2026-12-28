@@ -26,6 +26,7 @@ export default function FilamentRowsEditor({
   rows,
   rolls,
   quantity = 1,
+  inputMode = "per_order",
   currencyCode = "COP",
   onAddRow,
   onUpdateRow,
@@ -35,6 +36,7 @@ export default function FilamentRowsEditor({
   description = "Selecciona cada bobina exacta para descontar su peso y calcular su precio por gramo.",
 }) {
   const safeQuantity = Math.max(1, Math.floor(nonNegativeNumber(quantity) || 1));
+  const isPerOrder = inputMode === "per_order";
   const isMultiMode = rows.length >= 2;
   const rollsById = useMemo(
     () => new Map(rolls.map((roll) => [roll.id, roll])),
@@ -46,32 +48,34 @@ export default function FilamentRowsEditor({
     const map = new Map();
     for (const row of rows) {
       if (!row.filament_roll_id) continue;
-      const g = nonNegativeNumber(row.grams_per_unit) * safeQuantity;
+      const rawGrams = nonNegativeNumber(row.grams ?? row.grams_per_unit);
+      const totalGrams = isPerOrder ? rawGrams : rawGrams * safeQuantity;
       const prev = map.get(row.filament_roll_id) ?? { count: 0, totalGrams: 0 };
       map.set(row.filament_roll_id, {
         count: prev.count + 1,
-        totalGrams: prev.totalGrams + g,
+        totalGrams: prev.totalGrams + totalGrams,
       });
     }
     return map;
-  }, [rows, safeQuantity]);
+  }, [rows, safeQuantity, isPerOrder]);
 
   const totals = useMemo(() => {
-    let gramsPerUnit = 0;
-    let costPerUnit = 0;
+    let totalGrams = 0;
+    let totalCost = 0;
     for (const row of rows) {
-      const g = nonNegativeNumber(row.grams_per_unit);
+      const rawGrams = nonNegativeNumber(row.grams ?? row.grams_per_unit);
+      const rowTotalG = isPerOrder ? rawGrams : rawGrams * safeQuantity;
       const roll = row.filament_roll_id ? rollsById.get(row.filament_roll_id) : null;
-      gramsPerUnit += g;
-      costPerUnit += getRollCostPerGram(roll) * g;
+      totalGrams += rowTotalG;
+      totalCost += getRollCostPerGram(roll) * rowTotalG;
     }
     return {
-      gramsPerUnit,
-      totalGrams: gramsPerUnit * safeQuantity,
-      costPerUnit,
-      totalCost: costPerUnit * safeQuantity,
+      gramsPerUnit: totalGrams / safeQuantity,
+      totalGrams,
+      costPerUnit: totalCost / safeQuantity,
+      totalCost,
     };
-  }, [rows, rollsById, safeQuantity]);
+  }, [rows, rollsById, safeQuantity, isPerOrder]);
 
   const stockWarnings = useMemo(() => {
     if (!showStockWarning) return [];
@@ -158,18 +162,18 @@ export default function FilamentRowsEditor({
             const roll = row.filament_roll_id
               ? rollsById.get(row.filament_roll_id)
               : null;
-            const rawGrams = row.grams_per_unit;
+            const rawGrams = row.grams ?? row.grams_per_unit;
             const isNegative =
               rawGrams !== "" &&
               Number.isFinite(Number(rawGrams)) &&
               Number(rawGrams) < 0;
             const grams = nonNegativeNumber(rawGrams);
+            const rowTotalGrams = isPerOrder ? grams : grams * safeQuantity;
             const isMissingGrams =
               Boolean(row.filament_roll_id) && (rawGrams === "" || grams <= 0);
             const isMissingRoll = grams > 0 && !row.filament_roll_id;
             const unitCostPerG = getRollCostPerGram(roll);
-            const rowCostPerUnit = unitCostPerG * grams;
-            const rowTotalCost = rowCostPerUnit * safeQuantity;
+            const rowTotalCost = unitCostPerG * rowTotalGrams;
             const usage = row.filament_roll_id
               ? rollUsage.get(row.filament_roll_id)
               : null;
@@ -215,7 +219,7 @@ export default function FilamentRowsEditor({
                   </label>
 
                   <label className="filament-grams-field">
-                    Gramos / pieza (g)
+                    {isPerOrder ? "Gramos totales (g)" : "Gramos / pieza (g)"}
                     <input
                       aria-label={`Gramos de filamento ${index + 1}`}
                       min="0"
@@ -227,14 +231,14 @@ export default function FilamentRowsEditor({
                       placeholder="0"
                       step="0.1"
                       type="number"
-                      value={row.grams_per_unit}
+                      value={rawGrams}
                     />
                   </label>
 
                   <div className="filament-row-cost">
                     <small>
-                      {safeQuantity > 1
-                        ? `Total (${safeQuantity} u)`
+                      {!isPerOrder && safeQuantity > 1
+                        ? `Total (${numberFmt.format(rowTotalGrams)} g)`
                         : "Costo material"}
                     </small>
                     <strong>{fmt(rowTotalCost)}</strong>
@@ -316,9 +320,9 @@ export default function FilamentRowsEditor({
               ? "bobina"
               : "bobinas"}
             ):{" "}
-            <strong>{numberFmt.format(totals.gramsPerUnit)} g/pieza</strong>
+            <strong>{numberFmt.format(totals.totalGrams)} g total</strong>
             {safeQuantity > 1 && (
-              <> ({numberFmt.format(totals.totalGrams)} g total)</>
+              <> ({numberFmt.format(totals.gramsPerUnit)} g/pieza)</>
             )}
           </span>
           <strong>{fmt(totals.totalCost)}</strong>

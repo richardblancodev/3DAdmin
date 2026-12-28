@@ -12,6 +12,9 @@ import {
 import FilamentRowsEditor, {
   createEmptyFilamentRow,
 } from "./FilamentRowsEditor";
+import HardwareRowsEditor, {
+  createEmptyHardwareRow,
+} from "./HardwareRowsEditor";
 import PriceOverridePanel from "./PriceOverridePanel";
 import {
   cancelWorkOrder,
@@ -25,6 +28,7 @@ import {
   updatePendingWorkOrder,
   updateWorkOrderStatus,
 } from "../services/business";
+import { getHardwareItems } from "../services/inventoryManagement";
 import {
   calculateAdjustedPricing,
   calculateMultiFilamentCost,
@@ -35,6 +39,7 @@ import {
   getLocalDateString,
   nonNegativeNumber,
   normalizeOrderFilaments,
+  normalizeOrderHardware,
   roundMoney,
 } from "../utils/business";
 
@@ -70,15 +75,26 @@ const numberFmt = new Intl.NumberFormat("es-CO", {
   maximumFractionDigits: 2,
 });
 
+function convertNumericText(raw, factor) {
+  if (raw === "" || raw === null || raw === undefined) return "";
+  const num = Number(raw);
+  if (!Number.isFinite(num) || num === 0) return raw;
+  return String(Number((num * factor).toFixed(2)));
+}
+
 function groupConsumedFilaments(order, rollsById) {
   const normalized = normalizeOrderFilaments(order);
   const qty = Math.max(1, Number(order.quantity) || 1);
   const grouped = new Map();
   for (const item of normalized) {
-    if (!item.filament_roll_id || item.grams_per_unit <= 0) continue;
+    if (!item.filament_roll_id) continue;
+    const addGrams =
+      nonNegativeNumber(item.total_grams) > 0
+        ? nonNegativeNumber(item.total_grams)
+        : roundMoney(item.grams_per_unit * qty);
+    if (addGrams <= 0) continue;
     const roll = item.roll ?? rollsById.get(item.filament_roll_id) ?? null;
     const existing = grouped.get(item.filament_roll_id);
-    const addGrams = roundMoney(item.grams_per_unit * qty);
     if (existing) {
       existing.consumed_g = roundMoney(existing.consumed_g + addGrams);
     } else {
@@ -94,9 +110,33 @@ function groupConsumedFilaments(order, rollsById) {
   return [...grouped.values()];
 }
 
+function groupConsumedHardware(order, hardwareById) {
+  const normalized = normalizeOrderHardware(order);
+  const grouped = new Map();
+  for (const row of normalized) {
+    if (!row.hardware_item_id || row.quantity_total <= 0) continue;
+    const item = row.item ?? hardwareById.get(row.hardware_item_id) ?? null;
+    const existing = grouped.get(row.hardware_item_id);
+    if (existing) {
+      existing.consumed_qty = roundMoney(
+        existing.consumed_qty + row.quantity_total,
+      );
+    } else {
+      grouped.set(row.hardware_item_id, {
+        hardware_item_id: row.hardware_item_id,
+        label: item?.name ?? "Insumo asignado",
+        unit: item?.unit ?? "unidad",
+        consumed_qty: roundMoney(row.quantity_total),
+      });
+    }
+  }
+  return [...grouped.values()];
+}
+
 function getOrderTotalCost(order) {
   return roundMoney(
     Number(order.material_cost ?? 0) +
+      Number(order.hardware_cost ?? 0) +
       Number(order.energy_cost ?? 0) +
       Number(order.machine_wear_cost ?? 0) +
       Number(order.labor_cost ?? 0) +
@@ -114,6 +154,7 @@ export default function OrdersModule({
   const [orders, setOrders] = useState([]);
   const [products, setProducts] = useState([]);
   const [printers, setPrinters] = useState([]);
+  const [hardwareItems, setHardwareItems] = useState([]);
   const [settings, setSettings] = useState(defaultWorkshopSettings);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
@@ -124,6 +165,7 @@ export default function OrdersModule({
   const [busy, setBusy] = useState(false);
 
   // Order form controlled state
+  const [inputMode, setInputMode] = useState("per_order");
   const [selectedCustomerId, setSelectedCustomerId] = useState("");
   const [customerNameInput, setCustomerNameInput] = useState("");
   const [customerConsentChecked, setCustomerConsentChecked] = useState(false);
@@ -133,10 +175,11 @@ export default function OrdersModule({
   const [filamentRows, setFilamentRows] = useState(() => [
     createEmptyFilamentRow(),
   ]);
+  const [hardwareRows, setHardwareRows] = useState([]);
   const [quantity, setQuantity] = useState("1");
-  const [hoursEach, setHoursEach] = useState("0");
-  const [postProcessingHoursEach, setPostProcessingHoursEach] = useState("0");
-  const [extraUnitCost, setExtraUnitCost] = useState("0");
+  const [hoursInput, setHoursInput] = useState("0");
+  const [postProcessingHoursInput, setPostProcessingHoursInput] = useState("0");
+  const [extraCostInput, setExtraCostInput] = useState("0");
   const [marginPercent, setMarginPercent] = useState(
     String(defaultWorkshopSettings.default_margin_percent),
   );
@@ -151,10 +194,15 @@ export default function OrdersModule({
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [cancellationOrder, setCancellationOrder] = useState(null);
   const [recoveryByRoll, setRecoveryByRoll] = useState({});
+  const [recoveryByHardware, setRecoveryByHardware] = useState({});
 
   const rollsById = useMemo(
     () => new Map(rolls.map((roll) => [roll.id, roll])),
     [rolls],
+  );
+  const hardwareById = useMemo(
+    () => new Map(hardwareItems.map((item) => [item.id, item])),
+    [hardwareItems],
   );
 
   const refresh = useCallback(async () => {
@@ -167,18 +215,21 @@ export default function OrdersModule({
         nextSettings,
         nextProducts,
         nextPrinters,
+        nextHardware,
       ] = await Promise.all([
         getCustomers(),
         getWorkOrders(),
         getWorkshopSettings(),
         getProducts(),
         getPrinters(),
+        getHardwareItems(),
       ]);
       setCustomers(nextCustomers);
       setOrders(nextOrders);
       setSettings(nextSettings);
       setProducts(nextProducts);
       setPrinters(nextPrinters);
+      setHardwareItems(nextHardware);
     } catch (error) {
       setErrorMessage(
         error instanceof Error
@@ -206,6 +257,7 @@ export default function OrdersModule({
       setDueDate("");
 
       if (draft) {
+        setInputMode(draft.input_mode ?? "per_order");
         setSelectedPrinterId(draft.printer_id ?? "");
         const rows =
           Array.isArray(draft.filament_rows) && draft.filament_rows.length > 0
@@ -216,12 +268,19 @@ export default function OrdersModule({
               }))
             : [createEmptyFilamentRow()];
         setFilamentRows(rows);
+        const hwRows =
+          Array.isArray(draft.hardware_rows) && draft.hardware_rows.length > 0
+            ? draft.hardware_rows.map((row) => ({
+                ...createEmptyHardwareRow(),
+                hardware_item_id: row.hardware_item_id ?? "",
+                quantity: row.quantity ?? "",
+              }))
+            : [];
+        setHardwareRows(hwRows);
         setQuantity(String(draft.quantity ?? 1));
-        setHoursEach(String(draft.print_hours_per_unit ?? 0));
-        setPostProcessingHoursEach(
-          String(draft.post_processing_hours_per_unit ?? 0),
-        );
-        setExtraUnitCost(String(draft.extra_unit_cost ?? 0));
+        setHoursInput(String(draft.print_hours ?? 0));
+        setPostProcessingHoursInput(String(draft.post_processing_hours ?? 0));
+        setExtraCostInput(String(draft.extra_cost_input ?? 0));
         setMarginPercent(
           String(draft.margin_percent ?? settings.default_margin_percent),
         );
@@ -229,12 +288,14 @@ export default function OrdersModule({
         setOverrideValue(draft.price_adjustment_value ?? "");
         setOrderNotes(draft.extra_notes ?? "");
       } else {
+        setInputMode("per_order");
         setSelectedPrinterId("");
         setFilamentRows([createEmptyFilamentRow()]);
+        setHardwareRows([]);
         setQuantity("1");
-        setHoursEach("0");
-        setPostProcessingHoursEach("0");
-        setExtraUnitCost("0");
+        setHoursInput("0");
+        setPostProcessingHoursInput("0");
+        setExtraCostInput("0");
         setMarginPercent(String(settings.default_margin_percent));
         setOverrideMode("none");
         setOverrideValue("");
@@ -255,31 +316,70 @@ export default function OrdersModule({
   function openEditOrderForm(order) {
     setEditingOrder(order);
     setModalError("");
+    const mode = order.calculation_mode ?? "per_order";
+    const qty = Math.max(1, Number(order.quantity) || 1);
+    setInputMode(mode);
     setSelectedCustomerId(order.customer_id ?? "");
     setCustomerNameInput(
-      order.customer_id ? "" : order.customer_name === "Cliente ocasional" ? "" : order.customer_name,
+      order.customer_id
+        ? ""
+        : order.customer_name === "Cliente ocasional"
+          ? ""
+          : order.customer_name,
     );
-    setCustomerConsentChecked(Boolean(!order.customer_id && order.customer_name && order.customer_name !== "Cliente ocasional"));
+    setCustomerConsentChecked(
+      Boolean(
+        !order.customer_id &&
+          order.customer_name &&
+          order.customer_name !== "Cliente ocasional",
+      ),
+    );
     setSelectedProductId(order.product_id ?? "");
     setSelectedPrinterId(order.printer_id ?? "");
     setOrderProductName(order.product_name ?? "");
+
     const existingFilaments = normalizeOrderFilaments(order);
     setFilamentRows(
       existingFilaments.length > 0
         ? existingFilaments.map((item) => ({
             ...createEmptyFilamentRow(),
             filament_roll_id: item.filament_roll_id ?? "",
-            grams_per_unit: String(item.grams_per_unit ?? ""),
+            grams_per_unit: String(
+              mode === "per_order"
+                ? item.total_grams
+                : item.grams_per_unit ?? "",
+            ),
           }))
         : [createEmptyFilamentRow()],
     );
-    const qty = Math.max(1, Number(order.quantity) || 1);
-    setQuantity(String(qty));
-    setHoursEach(String(order.print_hours_per_unit ?? 0));
-    setPostProcessingHoursEach(
-      String(order.post_processing_hours_per_unit ?? 0),
+
+    const existingHardware = normalizeOrderHardware(order);
+    setHardwareRows(
+      existingHardware.map((row) => ({
+        ...createEmptyHardwareRow(),
+        hardware_item_id: row.hardware_item_id ?? "",
+        quantity: String(
+          mode === "per_order"
+            ? row.quantity_total
+            : roundMoney(row.quantity_total / qty),
+        ),
+      })),
     );
-    setExtraUnitCost(String(roundMoney(Number(order.extra_cost ?? 0) / qty)));
+
+    setQuantity(String(qty));
+    const unitPrintH = Number(order.print_hours_per_unit ?? 0);
+    const unitPostH = Number(order.post_processing_hours_per_unit ?? 0);
+    const totalExtra = Number(order.extra_cost ?? 0);
+
+    setHoursInput(
+      String(mode === "per_order" ? roundMoney(unitPrintH * qty) : unitPrintH),
+    );
+    setPostProcessingHoursInput(
+      String(mode === "per_order" ? roundMoney(unitPostH * qty) : unitPostH),
+    );
+    setExtraCostInput(
+      String(mode === "per_order" ? totalExtra : roundMoney(totalExtra / qty)),
+    );
 
     const totalCost = getOrderTotalCost(order);
     const suggested = Number(order.suggested_price ?? 0);
@@ -302,12 +402,20 @@ export default function OrdersModule({
   function openCancelModal(order) {
     setModalError("");
     setErrorMessage("");
-    const grouped = groupConsumedFilaments(order, rollsById);
-    const initial = {};
-    for (const item of grouped) {
-      initial[item.filament_roll_id] = "0";
+    const groupedFilaments = groupConsumedFilaments(order, rollsById);
+    const initialFilaments = {};
+    for (const item of groupedFilaments) {
+      initialFilaments[item.filament_roll_id] = "0";
     }
-    setRecoveryByRoll(initial);
+    setRecoveryByRoll(initialFilaments);
+
+    const groupedHardware = groupConsumedHardware(order, hardwareById);
+    const initialHardware = {};
+    for (const item of groupedHardware) {
+      initialHardware[item.hardware_item_id] = "0";
+    }
+    setRecoveryByHardware(initialHardware);
+
     setCancellationOrder(order);
   }
 
@@ -317,6 +425,8 @@ export default function OrdersModule({
     1,
     Math.floor(nonNegativeNumber(quantity) || 1),
   );
+  const isPerOrder = inputMode === "per_order";
+
   const effectiveSettings = useMemo(() => {
     const base = editingOrder
       ? {
@@ -338,22 +448,28 @@ export default function OrdersModule({
       calculateMultiFilamentCost({
         filamentRows,
         rolls,
-        hours: hoursEach,
+        hardwareRows,
+        hardwareItems,
+        hours: hoursInput,
         settings: effectiveSettings,
         marginPercent,
-        postProcessingHours: postProcessingHoursEach,
-        extraUnitCost,
+        postProcessingHours: postProcessingHoursInput,
+        extraCostInput,
         quantity: safeQuantity,
+        inputMode,
       }),
     [
       filamentRows,
       rolls,
-      hoursEach,
+      hardwareRows,
+      hardwareItems,
+      hoursInput,
       effectiveSettings,
       marginPercent,
-      postProcessingHoursEach,
-      extraUnitCost,
+      postProcessingHoursInput,
+      extraCostInput,
       safeQuantity,
+      inputMode,
     ],
   );
 
@@ -407,6 +523,32 @@ export default function OrdersModule({
   });
   const fmt = (amount, currency = settings.currency_code) =>
     formatCurrency(amount, currency);
+
+  function handleInputModeChange(nextMode) {
+    if (nextMode === inputMode) return;
+    const factor = nextMode === "per_order" ? safeQuantity : 1 / safeQuantity;
+    setFilamentRows((current) =>
+      current.map((row) => ({
+        ...row,
+        grams_per_unit: convertNumericText(
+          row.grams ?? row.grams_per_unit,
+          factor,
+        ),
+      })),
+    );
+    setHardwareRows((current) =>
+      current.map((row) => ({
+        ...row,
+        quantity: convertNumericText(row.quantity, factor),
+      })),
+    );
+    setHoursInput((current) => convertNumericText(current, factor));
+    setPostProcessingHoursInput((current) =>
+      convertNumericText(current, factor),
+    );
+    setExtraCostInput((current) => convertNumericText(current, factor));
+    setInputMode(nextMode);
+  }
 
   function handleOverrideModeChange(nextMode) {
     setOverrideMode(nextMode);
@@ -501,9 +643,9 @@ export default function OrdersModule({
       return;
     }
     if (
-      Number(hoursEach) < 0 ||
-      Number(postProcessingHoursEach) < 0 ||
-      Number(extraUnitCost) < 0 ||
+      Number(hoursInput) < 0 ||
+      Number(postProcessingHoursInput) < 0 ||
+      Number(extraCostInput) < 0 ||
       Number(marginPercent) < 0
     ) {
       setModalError("Los tiempos, costos extra y margen no pueden ser negativos.");
@@ -515,9 +657,9 @@ export default function OrdersModule({
     for (let i = 0; i < filamentRows.length; i += 1) {
       const row = filamentRows[i];
       const hasRoll = Boolean(row.filament_roll_id);
-      const rawGrams = String(row.grams_per_unit ?? "").trim();
+      const rawGrams = String(row.grams ?? row.grams_per_unit ?? "").trim();
       const hasGrams = rawGrams !== "";
-      if (!hasRoll && !hasGrams) continue; // skip completely empty row
+      if (!hasRoll && !hasGrams) continue;
 
       const gramsNum = Number(rawGrams);
       if (!Number.isFinite(gramsNum) || gramsNum < 0) {
@@ -536,9 +678,50 @@ export default function OrdersModule({
         );
         return;
       }
+      const totalGrams = isPerOrder
+        ? roundMoney(gramsNum)
+        : roundMoney(gramsNum * parsedQty);
       preparedFilaments.push({
         filament_roll_id: row.filament_roll_id,
-        grams_per_unit: roundMoney(gramsNum),
+        total_grams: totalGrams,
+        grams_per_unit: roundMoney(totalGrams / parsedQty),
+      });
+    }
+
+    // Validate every hardware row
+    const preparedHardware = [];
+    for (let i = 0; i < hardwareRows.length; i += 1) {
+      const row = hardwareRows[i];
+      const hasItem = Boolean(row.hardware_item_id);
+      const rawQty = String(row.quantity ?? "").trim();
+      const hasQty = rawQty !== "";
+      if (!hasItem && !hasQty) continue;
+
+      const qtyNum = Number(rawQty);
+      if (!Number.isFinite(qtyNum) || qtyNum < 0) {
+        setModalError(
+          `La cantidad del insumo ${i + 1} no puede ser negativa.`,
+        );
+        return;
+      }
+      if (hasItem && qtyNum <= 0) {
+        setModalError(
+          `Indica una cantidad mayor que cero para el insumo ${i + 1}.`,
+        );
+        return;
+      }
+      if (!hasItem && qtyNum > 0) {
+        setModalError(
+          `Selecciona un insumo del inventario para la fila ${i + 1}.`,
+        );
+        return;
+      }
+      const quantityTotal = isPerOrder
+        ? roundMoney(qtyNum)
+        : roundMoney(qtyNum * parsedQty);
+      preparedHardware.push({
+        hardware_item_id: row.hardware_item_id,
+        quantity_total: quantityTotal,
       });
     }
 
@@ -562,15 +745,17 @@ export default function OrdersModule({
       product_name: orderProductName.trim(),
       quantity: parsedQty,
       due_date: dueDate || null,
+      calculation_mode: inputMode,
       material_cost: roundMoney(estimate.totalMaterialCost),
+      hardware_cost: roundMoney(estimate.totalHardwareCost),
       energy_cost: roundMoney(estimate.totalEnergyCost),
       machine_wear_cost: roundMoney(estimate.totalMachineWearCost),
       labor_cost: roundMoney(estimate.totalLaborCost),
       extra_cost: roundMoney(estimate.totalExtraCost),
       filament_grams_per_unit: roundMoney(estimate.totalGramsPerUnit),
-      print_hours_per_unit: roundMoney(nonNegativeNumber(hoursEach)),
+      print_hours_per_unit: roundMoney(estimate.totalPrintHours / parsedQty),
       post_processing_hours_per_unit: roundMoney(
-        nonNegativeNumber(postProcessingHoursEach),
+        estimate.totalPostHours / parsedQty,
       ),
       suggested_price: roundMoney(pricing.suggestedSubtotal),
       sale_subtotal: roundMoney(pricing.finalSubtotal),
@@ -610,9 +795,14 @@ export default function OrdersModule({
     setBusy(true);
     try {
       if (editingOrder) {
-        await updatePendingWorkOrder(editingOrder.id, input, preparedFilaments);
+        await updatePendingWorkOrder(
+          editingOrder.id,
+          input,
+          preparedFilaments,
+          preparedHardware,
+        );
       } else {
-        await createWorkOrder(input, preparedFilaments);
+        await createWorkOrder(input, preparedFilaments, preparedHardware);
       }
       setShowOrderForm(false);
       setEditingOrder(null);
@@ -656,13 +846,17 @@ export default function OrdersModule({
     event.preventDefault();
     if (!cancellationOrder) return;
     const form = new FormData(event.currentTarget);
-    const consumedList =
+    const consumedFilaments =
       cancellationOrder.status === "pending"
         ? []
         : groupConsumedFilaments(cancellationOrder, rollsById);
+    const consumedHardware =
+      cancellationOrder.status === "pending"
+        ? []
+        : groupConsumedHardware(cancellationOrder, hardwareById);
 
     const recoveredFilaments = [];
-    for (const item of consumedList) {
+    for (const item of consumedFilaments) {
       const val = Number(recoveryByRoll[item.filament_roll_id] || 0);
       if (!Number.isFinite(val) || val < 0) {
         setModalError("Los gramos recuperados no pueden ser negativos.");
@@ -680,6 +874,25 @@ export default function OrdersModule({
       });
     }
 
+    const recoveredHardware = [];
+    for (const item of consumedHardware) {
+      const val = Number(recoveryByHardware[item.hardware_item_id] || 0);
+      if (!Number.isFinite(val) || val < 0) {
+        setModalError("La cantidad recuperada de insumos no puede ser negativa.");
+        return;
+      }
+      if (val > item.consumed_qty + 0.005) {
+        setModalError(
+          `La cantidad recuperada para ${item.label} no puede superar las ${item.consumed_qty} ${item.unit} consumidas.`,
+        );
+        return;
+      }
+      recoveredHardware.push({
+        hardware_item_id: item.hardware_item_id,
+        recovered_qty: roundMoney(val),
+      });
+    }
+
     setBusy(true);
     setModalError("");
     try {
@@ -688,6 +901,7 @@ export default function OrdersModule({
         String(form.get("reason")).trim(),
         0,
         recoveredFilaments.length > 0 ? recoveredFilaments : null,
+        recoveredHardware.length > 0 ? recoveredHardware : null,
       );
       setCancellationOrder(null);
       await Promise.all([refresh(), onInventoryUpdated()]);
@@ -705,6 +919,9 @@ export default function OrdersModule({
   const cancellationFilaments = cancellationOrder
     ? groupConsumedFilaments(cancellationOrder, rollsById)
     : [];
+  const cancellationHardware = cancellationOrder
+    ? groupConsumedHardware(cancellationOrder, hardwareById)
+    : [];
 
   return (
     <section className="module-page">
@@ -713,8 +930,8 @@ export default function OrdersModule({
           <p className="eyebrow">CLIENTES Y PRODUCCIÓN</p>
           <h1>Pedidos</h1>
           <p className="muted">
-            Registra ventas mono o multicolor, ajusta precios y sigue cada
-            pedido hasta su entrega.
+            Registra ventas con múltiples bobinas e insumos del inventario,
+            ajusta precios y sigue cada pedido hasta su entrega.
           </p>
         </div>
         <div className="heading-actions">
@@ -827,6 +1044,7 @@ export default function OrdersModule({
                 {visibleOrders.map((order) => {
                   const totalCost = getOrderTotalCost(order);
                   const filaments = normalizeOrderFilaments(order);
+                  const hardwareList = normalizeOrderHardware(order);
                   return (
                     <tr key={order.id}>
                       <td>
@@ -838,6 +1056,9 @@ export default function OrdersModule({
                             Costo {fmt(totalCost, order.currency_code)}
                             {filaments.length > 1
                               ? ` · ${filaments.length} filamentos`
+                              : ""}
+                            {hardwareList.length > 0
+                              ? ` · ${hardwareList.length} ${hardwareList.length === 1 ? "insumo" : "insumos"}`
                               : ""}
                             {order.price_adjusted ? " · Precio ajustado" : ""}
                           </small>
@@ -929,6 +1150,7 @@ export default function OrdersModule({
 
       {selectedOrder && (() => {
         const orderFilaments = normalizeOrderFilaments(selectedOrder);
+        const orderHardware = normalizeOrderHardware(selectedOrder);
         const totalCost = getOrderTotalCost(selectedOrder);
         const subtotal = Number(
           selectedOrder.sale_subtotal ?? selectedOrder.sale_price ?? 0,
@@ -991,17 +1213,13 @@ export default function OrdersModule({
                       {orderFilaments.map((item) => {
                         const roll =
                           item.roll ?? rollsById.get(item.filament_roll_id);
-                        const totalG = roundMoney(
-                          item.grams_per_unit * selectedOrder.quantity,
-                        );
                         return (
                           <li key={item.id ?? item.filament_roll_id}>
                             <span>
                               {roll
                                 ? `${roll.brand} · ${roll.material} · ${roll.color}`
                                 : "Bobina asignada"}{" "}
-                              ({numberFmt.format(item.grams_per_unit)} g/u ·{" "}
-                              {numberFmt.format(totalG)} g total)
+                              ({numberFmt.format(item.total_grams)} g total)
                             </span>
                             <strong>
                               {fmt(
@@ -1015,6 +1233,34 @@ export default function OrdersModule({
                     </ul>
                   )}
                 </dd>
+                {orderHardware.length > 0 && (
+                  <>
+                    <dt>Insumos y accesorios</dt>
+                    <dd>
+                      <ul className="order-filaments-list order-filaments-detail">
+                        {orderHardware.map((row) => {
+                          const hw =
+                            row.item ?? hardwareById.get(row.hardware_item_id);
+                          return (
+                            <li key={row.id ?? row.hardware_item_id}>
+                              <span>
+                                {hw?.name ?? "Insumo"} (
+                                {numberFmt.format(row.quantity_total)}{" "}
+                                {hw?.unit ?? "u"})
+                              </span>
+                              <strong>
+                                {fmt(
+                                  row.total_cost,
+                                  selectedOrder.currency_code,
+                                )}
+                              </strong>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </dd>
+                  </>
+                )}
                 <dt>Energía</dt>
                 <dd>
                   {fmt(selectedOrder.energy_cost, selectedOrder.currency_code)}
@@ -1028,12 +1274,16 @@ export default function OrdersModule({
                 </dd>
                 <dt>Mano de obra / postprocesamiento</dt>
                 <dd>
-                  {selectedOrder.post_processing_hours_per_unit ?? 0} h/u ·{" "}
+                  {roundMoney(
+                    (selectedOrder.post_processing_hours_per_unit ?? 0) *
+                      selectedOrder.quantity,
+                  )}{" "}
+                  h total ·{" "}
                   {fmt(selectedOrder.labor_cost ?? 0, selectedOrder.currency_code)}
                 </dd>
                 {Number(selectedOrder.extra_cost ?? 0) > 0 && (
                   <>
-                    <dt>Costos extra (empaque / otros)</dt>
+                    <dt>Costos extra</dt>
                     <dd>
                       {fmt(selectedOrder.extra_cost, selectedOrder.currency_code)}
                     </dd>
@@ -1160,10 +1410,11 @@ export default function OrdersModule({
             >
               <p className="message info">
                 {cancellationOrder.status === "pending"
-                  ? "Este pedido aún no ha consumido material."
-                  : cancellationFilaments.length > 0
-                    ? "Indica cuántos gramos reales se recuperaron de cada bobina; el resto quedará contado como consumo."
-                    : "Este pedido no tiene consumo de filamento asociado."}{" "}
+                  ? "Este pedido aún no ha consumido material ni insumos."
+                  : cancellationFilaments.length > 0 ||
+                      cancellationHardware.length > 0
+                    ? "Indica las cantidades reales que se recuperaron de cada bobina o insumo; el resto quedará como consumo."
+                    : "Este pedido no tiene consumos de inventario asociados."}{" "}
                 Si tiene abonos, registra primero su devolución desde el módulo
                 Devoluciones.
               </p>
@@ -1191,6 +1442,34 @@ export default function OrdersModule({
                       step="0.01"
                       type="number"
                       value={recoveryByRoll[item.filament_roll_id] ?? "0"}
+                    />
+                  </div>
+                ))}
+
+              {cancellationOrder.status !== "pending" &&
+                cancellationHardware.map((item) => (
+                  <div className="recovery-row" key={item.hardware_item_id}>
+                    <div>
+                      <strong>{item.label}</strong>
+                      <small>
+                        Consumido: {numberFmt.format(item.consumed_qty)}{" "}
+                        {item.unit}
+                      </small>
+                    </div>
+                    <input
+                      aria-label={`Cantidad recuperada de ${item.label}`}
+                      max={item.consumed_qty}
+                      min="0"
+                      onChange={(event) =>
+                        setRecoveryByHardware((prev) => ({
+                          ...prev,
+                          [item.hardware_item_id]: event.target.value,
+                        }))
+                      }
+                      required
+                      step="0.01"
+                      type="number"
+                      value={recoveryByHardware[item.hardware_item_id] ?? "0"}
                     />
                   </div>
                 ))}
@@ -1274,6 +1553,39 @@ export default function OrdersModule({
             </div>
 
             <form className="form-stack" onSubmit={handleSubmitOrder}>
+              <div className="input-mode-bar">
+                <div>
+                  <strong>Modo de ingreso de datos</strong>
+                  <small>
+                    {isPerOrder
+                      ? "Ingresa el total del pedido (ej. lo que marca el slicer)"
+                      : "Ingresa por pieza y se multiplica por las unidades"}
+                  </small>
+                </div>
+                <div
+                  aria-label="Modo de ingreso de datos"
+                  className="filament-mode-toggle"
+                  role="group"
+                >
+                  <button
+                    aria-pressed={isPerOrder}
+                    className={isPerOrder ? "active" : ""}
+                    onClick={() => handleInputModeChange("per_order")}
+                    type="button"
+                  >
+                    Por pedido completo
+                  </button>
+                  <button
+                    aria-pressed={!isPerOrder}
+                    className={!isPerOrder ? "active" : ""}
+                    onClick={() => handleInputModeChange("per_unit")}
+                    type="button"
+                  >
+                    Por pieza
+                  </button>
+                </div>
+              </div>
+
               <div className="field-grid">
                 <label className="span-two">
                   Cliente registrado
@@ -1344,26 +1656,30 @@ export default function OrdersModule({
                       setSelectedProductId(product?.id ?? "");
                       if (product) {
                         setOrderProductName(product.name ?? "");
-                        setHoursEach(String(product.hours_per_unit ?? 0));
-                        setPostProcessingHoursEach(
-                          String(product.post_processing_hours_per_unit ?? 0),
+                        const factor = isPerOrder ? safeQuantity : 1;
+                        setHoursInput(
+                          String(roundMoney((product.hours_per_unit ?? 0) * factor)),
+                        );
+                        setPostProcessingHoursInput(
+                          String(
+                            roundMoney(
+                              (product.post_processing_hours_per_unit ?? 0) *
+                                factor,
+                            ),
+                          ),
+                        );
+                        const gramsVal = String(
+                          roundMoney((product.grams_per_unit ?? 0) * factor),
                         );
                         const fallbackRow = {
                           ...createEmptyFilamentRow(),
-                          grams_per_unit: String(product.grams_per_unit ?? 0),
+                          grams_per_unit: gramsVal,
                         };
                         setFilamentRows((current) => {
-                          if (current.length === 0) {
-                            return [fallbackRow];
-                          }
+                          if (current.length === 0) return [fallbackRow];
                           return current.map((row, index) =>
                             index === 0
-                              ? {
-                                  ...row,
-                                  grams_per_unit: String(
-                                    product.grams_per_unit ?? 0,
-                                  ),
-                                }
+                              ? { ...row, grams_per_unit: gramsVal }
                               : row,
                           );
                         });
@@ -1403,7 +1719,7 @@ export default function OrdersModule({
                   </select>
                 </label>
 
-                <label className="span-two">
+                <label>
                   Producto o trabajo
                   <input
                     autoFocus
@@ -1411,9 +1727,21 @@ export default function OrdersModule({
                     onChange={(event) =>
                       setOrderProductName(event.target.value)
                     }
-                    placeholder="Ej. Soporte personalizado bicolor"
+                    placeholder="Ej. Llaveros bicolor"
                     required
                     value={orderProductName}
+                  />
+                </label>
+
+                <label>
+                  Unidades
+                  <input
+                    min="1"
+                    onChange={(event) => setQuantity(event.target.value)}
+                    required
+                    step="1"
+                    type="number"
+                    value={quantity}
                   />
                 </label>
               </div>
@@ -1422,6 +1750,7 @@ export default function OrdersModule({
                 currencyCode={
                   editingOrder?.currency_code ?? settings.currency_code
                 }
+                inputMode={inputMode}
                 onAddRow={() => {
                   const newRow = createEmptyFilamentRow();
                   setFilamentRows((current) => [...current, newRow]);
@@ -1443,50 +1772,71 @@ export default function OrdersModule({
                 rows={filamentRows}
               />
 
+              <HardwareRowsEditor
+                currencyCode={
+                  editingOrder?.currency_code ?? settings.currency_code
+                }
+                hardwareItems={hardwareItems}
+                inputMode={inputMode}
+                onAddRow={() => {
+                  const newRow = createEmptyHardwareRow();
+                  setHardwareRows((current) => [...current, newRow]);
+                }}
+                onRemoveRow={(rowId) =>
+                  setHardwareRows((current) =>
+                    current.filter((row) => row.id !== rowId),
+                  )
+                }
+                onUpdateRow={(rowId, patch) =>
+                  setHardwareRows((current) =>
+                    current.map((row) =>
+                      row.id === rowId ? { ...row, ...patch } : row,
+                    ),
+                  )
+                }
+                quantity={safeQuantity}
+                rows={hardwareRows}
+              />
+
               <div className="field-grid">
                 <label>
-                  Unidades
-                  <input
-                    min="1"
-                    onChange={(event) => setQuantity(event.target.value)}
-                    required
-                    step="1"
-                    type="number"
-                    value={quantity}
-                  />
-                </label>
-                <label>
-                  Impresión por unidad (h)
+                  {isPerOrder
+                    ? "Tiempo total de impresión (h)"
+                    : "Impresión por unidad (h)"}
                   <input
                     min="0"
-                    onChange={(event) => setHoursEach(event.target.value)}
+                    onChange={(event) => setHoursInput(event.target.value)}
                     required
                     step="0.1"
                     type="number"
-                    value={hoursEach}
+                    value={hoursInput}
                   />
                 </label>
                 <label>
-                  Postprocesamiento por unidad (h)
+                  {isPerOrder
+                    ? "Postprocesamiento total (h)"
+                    : "Postprocesamiento por unidad (h)"}
                   <input
                     min="0"
                     onChange={(event) =>
-                      setPostProcessingHoursEach(event.target.value)
+                      setPostProcessingHoursInput(event.target.value)
                     }
                     required
                     step="0.1"
                     type="number"
-                    value={postProcessingHoursEach}
+                    value={postProcessingHoursInput}
                   />
                 </label>
                 <label>
-                  Costos extra / pieza (empaque, etc.)
+                  {isPerOrder
+                    ? "Otros gastos totales (fuera de inventario)"
+                    : "Otros gastos / pieza (fuera de inventario)"}
                   <input
                     min="0"
-                    onChange={(event) => setExtraUnitCost(event.target.value)}
+                    onChange={(event) => setExtraCostInput(event.target.value)}
                     step="1"
                     type="number"
-                    value={extraUnitCost}
+                    value={extraCostInput}
                   />
                 </label>
                 <label>
@@ -1509,7 +1859,7 @@ export default function OrdersModule({
                     value={dueDate}
                   />
                 </label>
-                <label className="span-two">
+                <label>
                   Notas del pedido (opcional)
                   <input
                     maxLength={500}
@@ -1526,10 +1876,10 @@ export default function OrdersModule({
                   <strong>{fmt(estimate.totalMaterialCost)}</strong>
                 </div>
                 {estimate.filamentBreakdown.filter(
-                  (item) => item.roll && item.gramsPerUnit > 0,
+                  (item) => item.roll && item.totalGrams > 0,
                 ).length > 1 &&
                   estimate.filamentBreakdown
-                    .filter((item) => item.roll && item.gramsPerUnit > 0)
+                    .filter((item) => item.roll && item.totalGrams > 0)
                     .map((item) => (
                       <div className="estimate-subitem" key={item.id}>
                         <span>
@@ -1540,6 +1890,12 @@ export default function OrdersModule({
                         <strong>{fmt(item.totalMaterialCost)}</strong>
                       </div>
                     ))}
+                {estimate.totalHardwareCost > 0 && (
+                  <div>
+                    <span>Insumos y accesorios</span>
+                    <strong>{fmt(estimate.totalHardwareCost)}</strong>
+                  </div>
+                )}
                 <div>
                   <span>Energía + desgaste</span>
                   <strong>
@@ -1549,10 +1905,14 @@ export default function OrdersModule({
                   </strong>
                 </div>
                 <div>
-                  <span>Mano de obra + extras</span>
+                  <span>Mano de obra + otros gastos</span>
                   <strong>
                     {fmt(estimate.totalLaborCost + estimate.totalExtraCost)}
                   </strong>
+                </div>
+                <div>
+                  <span>Costo estimado por pieza</span>
+                  <strong>{fmt(estimate.unitCost)}</strong>
                 </div>
               </div>
 
@@ -1575,8 +1935,8 @@ export default function OrdersModule({
 
               <p className="message info">
                 Al cambiar el pedido a “En impresión”, Supabase descontará
-                atómicamente todos los filamentos asignados y registrará cada
-                movimiento en el inventario.
+                atómicamente todos los filamentos e insumos asignados y
+                registrará cada movimiento en el inventario.
               </p>
 
               {modalError && (

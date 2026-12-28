@@ -98,6 +98,7 @@ function createReportSheets(
   const {
     orders,
     orderFilaments = [],
+    orderHardware = [],
     payments,
     refunds,
     productReturns,
@@ -250,6 +251,7 @@ function createReportSheets(
     const paidNet = paidByOrder.get(order.id) ?? 0;
     const totalCost =
       Number(order.material_cost ?? 0) +
+      Number(order.hardware_cost ?? 0) +
       Number(order.energy_cost ?? 0) +
       Number(order.machine_wear_cost ?? 0) +
       Number(order.labor_cost ?? 0) +
@@ -266,6 +268,7 @@ function createReportSheets(
       order.product_name,
       order.quantity,
       order.material_cost,
+      order.hardware_cost ?? 0,
       order.energy_cost,
       order.machine_wear_cost,
       order.labor_cost ?? 0,
@@ -299,6 +302,7 @@ function createReportSheets(
     "Producto / trabajo",
     "Unidades",
     "Costo material",
+    "Costo insumos",
     "Costo energía",
     "Desgaste máquina",
     "Mano de obra",
@@ -383,8 +387,8 @@ function createReportSheets(
       orderHeaders,
       orderRows,
       [
-        38, 22, 22, 22, 26, 30, 12, 18, 18, 18, 18, 18, 20, 14, 18, 18, 18,
-        16, 14, 18, 18, 18, 18, 18, 18, 18, 16, 25, 24, 12,
+        38, 22, 22, 22, 26, 30, 12, 18, 18, 18, 18, 18, 18, 20, 14, 18, 18,
+        18, 16, 14, 18, 18, 18, 18, 18, 18, 18, 16, 25, 24, 12,
       ],
     );
     const periodOrderIds = new Set(periodOrders.map((order) => order.id));
@@ -393,6 +397,10 @@ function createReportSheets(
       .map((item) => {
         const order = ordersById.get(item.order_id);
         const qty = Number(order?.quantity ?? 1);
+        const totalGrams =
+          Number(item.total_grams ?? 0) > 0
+            ? Number(item.total_grams)
+            : cents(Number(item.grams_per_unit ?? 0) * qty);
         return [
           item.order_id,
           order?.customer_name ?? "",
@@ -400,7 +408,7 @@ function createReportSheets(
           item.roll_label,
           Number(item.grams_per_unit ?? 0),
           qty,
-          cents(Number(item.grams_per_unit ?? 0) * qty),
+          totalGrams,
           Number(item.unit_cost_per_g ?? 0),
           Number(item.material_cost ?? 0),
         ];
@@ -422,6 +430,38 @@ function createReportSheets(
       ],
       filamentRows,
       [38, 26, 30, 36, 16, 12, 16, 16, 18],
+    );
+    const hardwareOrderRows = orderHardware
+      .filter((item) => periodOrderIds.has(item.order_id))
+      .map((item) => {
+        const order = ordersById.get(item.order_id);
+        return [
+          item.order_id,
+          order?.customer_name ?? "",
+          order?.product_name ?? "",
+          item.item_name,
+          Number(item.quantity_total ?? 0),
+          item.item_unit,
+          Number(item.unit_cost ?? 0),
+          Number(item.total_cost ?? 0),
+        ];
+      });
+    addSheet(
+      XLSX,
+      workbook,
+      "Insumos por pedido",
+      [
+        "ID pedido",
+        "Cliente",
+        "Producto",
+        "Insumo",
+        "Cantidad total",
+        "Unidad",
+        "Costo unitario",
+        "Costo total",
+      ],
+      hardwareOrderRows,
+      [38, 26, 30, 32, 16, 14, 16, 18],
     );
     addSheet(
       XLSX,

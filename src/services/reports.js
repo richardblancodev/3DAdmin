@@ -26,6 +26,7 @@ export async function getAdministrativeReportData() {
   const [
     orders,
     orderFilaments,
+    orderHardware,
     payments,
     refunds,
     productReturns,
@@ -41,12 +42,17 @@ export async function getAdministrativeReportData() {
     getAllRows(
       client,
       "orders",
-      "id, customer_id, product_id, filament_roll_id, printer_id, customer_name, product_name, quantity, status, due_date, material_cost, energy_cost, machine_wear_cost, labor_cost, extra_cost, filament_grams_per_unit, print_hours_per_unit, post_processing_hours_per_unit, suggested_price, sale_price, sale_subtotal, vat_rate, vat_amount, price_adjustment_mode, price_adjustment_value, price_adjustment_amount, price_adjusted, fiscal_entity_type, is_vat_responsible, fiscal_tax_regime, fiscal_business_name, fiscal_tax_id, document_prefix, currency_code, created_at",
+      "id, customer_id, product_id, filament_roll_id, printer_id, customer_name, product_name, quantity, status, due_date, calculation_mode, material_cost, hardware_cost, energy_cost, machine_wear_cost, labor_cost, extra_cost, filament_grams_per_unit, print_hours_per_unit, post_processing_hours_per_unit, suggested_price, sale_price, sale_subtotal, vat_rate, vat_amount, price_adjustment_mode, price_adjustment_value, price_adjustment_amount, price_adjusted, fiscal_entity_type, is_vat_responsible, fiscal_tax_regime, fiscal_business_name, fiscal_tax_id, document_prefix, currency_code, created_at",
     ),
     getAllRows(
       client,
       "order_filaments",
-      "id, order_id, filament_roll_id, grams_per_unit, unit_cost_per_g, material_cost, sort_order, created_at, filament_rolls(brand, material, color)",
+      "id, order_id, filament_roll_id, grams_per_unit, total_grams, unit_cost_per_g, material_cost, sort_order, created_at, filament_rolls(brand, material, color)",
+    ),
+    getAllRows(
+      client,
+      "order_hardware",
+      "id, order_id, hardware_item_id, quantity_total, unit_cost, total_cost, sort_order, created_at, hardware_items(name, unit)",
     ),
     getAllRows(
       client,
@@ -121,6 +127,16 @@ export async function getAdministrativeReportData() {
         roll_label: roll
           ? `${roll.brand} · ${roll.material} · ${roll.color}`
           : "Bobina no disponible",
+      };
+    }),
+    orderHardware: orderHardware.map((row) => {
+      const hw = Array.isArray(row.hardware_items)
+        ? row.hardware_items[0]
+        : row.hardware_items;
+      return {
+        ...row,
+        item_name: hw?.name ?? "Insumo no disponible",
+        item_unit: hw?.unit ?? "unidad",
       };
     }),
     payments,

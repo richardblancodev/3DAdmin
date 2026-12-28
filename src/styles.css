@@ -31,6 +31,16 @@ input,
 select {
   font: inherit;
 }
+/* Remove browser number spinners so values are typed cleanly with the keyboard */
+input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
 button {
   cursor: pointer;
 }
@@ -1263,6 +1273,29 @@ td strong {
   color: #9a4a10;
   font-size: 10px;
   font-weight: 500;
+}
+.input-mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border: 1px solid #c7dcec;
+  border-radius: 10px;
+  background: var(--blue-soft);
+  padding: 10px 14px;
+}
+.input-mode-bar > div:first-child {
+  display: grid;
+  gap: 2px;
+}
+.input-mode-bar strong {
+  color: var(--ink);
+  font-size: 12px;
+}
+.input-mode-bar small {
+  color: var(--blue);
+  font-size: 11px;
 }
 .filament-empty-hint {
   border: 1px dashed var(--line);

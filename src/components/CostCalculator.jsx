@@ -3,12 +3,16 @@ import { ClipboardPlus, Plus, Save, SlidersHorizontal, Trash2 } from "lucide-rea
 import FilamentRowsEditor, {
   createEmptyFilamentRow,
 } from "./FilamentRowsEditor";
+import HardwareRowsEditor, {
+  createEmptyHardwareRow,
+} from "./HardwareRowsEditor";
 import PriceOverridePanel from "./PriceOverridePanel";
 import {
   getPrinters,
   getWorkshopSettings,
   saveWorkshopSettings,
 } from "../services/business";
+import { getHardwareItems } from "../services/inventoryManagement";
 import {
   calculateAdjustedPricing,
   calculateMultiFilamentCost,
@@ -19,18 +23,28 @@ import {
   roundMoney,
 } from "../utils/business";
 
+function convertNumericText(raw, factor) {
+  if (raw === "" || raw === null || raw === undefined) return "";
+  const num = Number(raw);
+  if (!Number.isFinite(num) || num === 0) return raw;
+  return String(Number((num * factor).toFixed(2)));
+}
+
 export default function CostCalculator({ rolls, onConvertToOrder }) {
   const [settings, setSettings] = useState(defaultWorkshopSettings);
   const [printers, setPrinters] = useState([]);
+  const [hardwareItems, setHardwareItems] = useState([]);
   const [settingsLoading, setSettingsLoading] = useState(true);
   const [settingsBusy, setSettingsBusy] = useState(false);
   const [settingsError, setSettingsError] = useState("");
   const [settingsNotice, setSettingsNotice] = useState("");
 
+  const [inputMode, setInputMode] = useState("per_order"); // 'per_order' | 'per_unit'
   const [printerId, setPrinterId] = useState("");
   const [filamentRows, setFilamentRows] = useState(() => [
     createEmptyFilamentRow(),
   ]);
+  const [hardwareRows, setHardwareRows] = useState([]);
   const [hours, setHours] = useState("2");
   const [postProcessingHours, setPostProcessingHours] = useState("0");
   const [quantity, setQuantity] = useState("1");
@@ -48,13 +62,14 @@ export default function CostCalculator({ rolls, onConvertToOrder }) {
   const [overrideValue, setOverrideValue] = useState("");
 
   useEffect(() => {
-    Promise.all([getWorkshopSettings(), getPrinters()])
-      .then(([value, nextPrinters]) => {
+    Promise.all([getWorkshopSettings(), getPrinters(), getHardwareItems()])
+      .then(([value, nextPrinters, nextHardware]) => {
         setSettings(value);
         if (!marginTouchedRef.current) {
           setMarginPercent(String(value.default_margin_percent));
         }
         setPrinters(nextPrinters);
+        setHardwareItems(nextHardware);
       })
       .catch((error) =>
         setSettingsError(
@@ -83,39 +98,46 @@ export default function CostCalculator({ rolls, onConvertToOrder }) {
     1,
     Math.floor(nonNegativeNumber(quantity) || 1),
   );
-  const packagingCostPerUnit = includePackaging
+  const isPerOrder = inputMode === "per_order";
+  const packagingCostInput = includePackaging
     ? nonNegativeNumber(packagingCost)
     : 0;
   const describedExpenses = otherExpenses.filter((expense) =>
     expense.description.trim(),
   );
-  const otherExpensesPerUnit = describedExpenses.reduce(
+  const otherExpensesInput = describedExpenses.reduce(
     (total, expense) => total + nonNegativeNumber(expense.amount),
     0,
   );
-  const extraUnitCost = packagingCostPerUnit + otherExpensesPerUnit;
+  const extraCostInput = packagingCostInput + otherExpensesInput;
 
   const estimate = useMemo(
     () =>
       calculateMultiFilamentCost({
         filamentRows,
         rolls,
+        hardwareRows,
+        hardwareItems,
         hours,
         settings: effectiveSettings,
         marginPercent,
         postProcessingHours,
-        extraUnitCost,
+        extraCostInput,
         quantity: safeQuantity,
+        inputMode,
       }),
     [
       filamentRows,
       rolls,
+      hardwareRows,
+      hardwareItems,
       hours,
       effectiveSettings,
       marginPercent,
       postProcessingHours,
-      extraUnitCost,
+      extraCostInput,
       safeQuantity,
+      inputMode,
     ],
   );
 
@@ -141,10 +163,40 @@ export default function CostCalculator({ rolls, onConvertToOrder }) {
   );
 
   const hasValidFilament = estimate.filamentBreakdown.some(
-    (item) => item.roll && item.gramsPerUnit > 0,
+    (item) => item.roll && item.totalGrams > 0,
   );
 
   const fmt = (amount) => formatCurrency(amount, settings.currency_code);
+
+  function handleInputModeChange(nextMode) {
+    if (nextMode === inputMode) return;
+    const factor = nextMode === "per_order" ? safeQuantity : 1 / safeQuantity;
+    setFilamentRows((current) =>
+      current.map((row) => ({
+        ...row,
+        grams_per_unit: convertNumericText(
+          row.grams ?? row.grams_per_unit,
+          factor,
+        ),
+      })),
+    );
+    setHardwareRows((current) =>
+      current.map((row) => ({
+        ...row,
+        quantity: convertNumericText(row.quantity, factor),
+      })),
+    );
+    setHours((current) => convertNumericText(current, factor));
+    setPostProcessingHours((current) => convertNumericText(current, factor));
+    setPackagingCost((current) => convertNumericText(current, factor));
+    setOtherExpenses((current) =>
+      current.map((exp) => ({
+        ...exp,
+        amount: convertNumericText(exp.amount, factor),
+      })),
+    );
+    setInputMode(nextMode);
+  }
 
   function handleAddFilamentRow() {
     const newRow = createEmptyFilamentRow();
@@ -159,6 +211,21 @@ export default function CostCalculator({ rolls, onConvertToOrder }) {
 
   function handleRemoveFilamentRow(rowId) {
     setFilamentRows((current) => current.filter((row) => row.id !== rowId));
+  }
+
+  function handleAddHardwareRow() {
+    const newRow = createEmptyHardwareRow();
+    setHardwareRows((current) => [...current, newRow]);
+  }
+
+  function handleUpdateHardwareRow(rowId, patch) {
+    setHardwareRows((current) =>
+      current.map((row) => (row.id === rowId ? { ...row, ...patch } : row)),
+    );
+  }
+
+  function handleRemoveHardwareRow(rowId) {
+    setHardwareRows((current) => current.filter((row) => row.id !== rowId));
   }
 
   function handleOverrideModeChange(nextMode) {
@@ -192,35 +259,52 @@ export default function CostCalculator({ rolls, onConvertToOrder }) {
     if (!onConvertToOrder) return;
     const validFilaments = filamentRows
       .filter(
-        (row) => row.filament_roll_id || nonNegativeNumber(row.grams_per_unit) > 0,
+        (row) =>
+          row.filament_roll_id ||
+          nonNegativeNumber(row.grams ?? row.grams_per_unit) > 0,
       )
-      .map((row) => ({
-        filament_roll_id: row.filament_roll_id,
-        grams_per_unit:
-          nonNegativeNumber(row.grams_per_unit) > 0
-            ? String(nonNegativeNumber(row.grams_per_unit))
-            : "",
-      }));
+      .map((row) => {
+        const g = nonNegativeNumber(row.grams ?? row.grams_per_unit);
+        return {
+          filament_roll_id: row.filament_roll_id,
+          grams_per_unit: g > 0 ? String(g) : "",
+        };
+      });
+
+    const validHardware = hardwareRows
+      .filter(
+        (row) => row.hardware_item_id || nonNegativeNumber(row.quantity) > 0,
+      )
+      .map((row) => {
+        const q = nonNegativeNumber(row.quantity);
+        return {
+          hardware_item_id: row.hardware_item_id,
+          quantity: q > 0 ? String(q) : "",
+        };
+      });
 
     const extraNotes = [
-      includePackaging && packagingCostPerUnit > 0
-        ? `Empaque: ${fmt(packagingCostPerUnit)}/pieza`
+      includePackaging && packagingCostInput > 0
+        ? `Empaque (${isPerOrder ? "pedido" : "pieza"}): ${fmt(packagingCostInput)}`
         : "",
       ...describedExpenses
         .filter((e) => nonNegativeNumber(e.amount) > 0)
-        .map((e) => `${e.description.trim()}: ${fmt(nonNegativeNumber(e.amount))}/pieza`),
+        .map(
+          (e) =>
+            `${e.description.trim()} (${isPerOrder ? "pedido" : "pieza"}): ${fmt(nonNegativeNumber(e.amount))}`,
+        ),
     ].filter(Boolean);
 
     onConvertToOrder({
+      input_mode: inputMode,
       printer_id: printerId,
       filament_rows: validFilaments,
-      print_hours_per_unit: String(nonNegativeNumber(hours)),
-      post_processing_hours_per_unit: String(
-        nonNegativeNumber(postProcessingHours),
-      ),
+      hardware_rows: validHardware,
+      print_hours: String(nonNegativeNumber(hours)),
+      post_processing_hours: String(nonNegativeNumber(postProcessingHours)),
       quantity: safeQuantity,
       margin_percent: String(nonNegativeNumber(marginPercent)),
-      extra_unit_cost: roundMoney(extraUnitCost),
+      extra_cost_input: roundMoney(extraCostInput),
       extra_notes: extraNotes.join(" · "),
       price_adjustment_mode: overrideMode,
       price_adjustment_value: overrideMode === "none" ? "" : overrideValue,
@@ -271,8 +355,8 @@ export default function CostCalculator({ rolls, onConvertToOrder }) {
           <p className="eyebrow">PRECIO Y RENTABILIDAD</p>
           <h1>Costos de impresión</h1>
           <p className="muted">
-            Calcula proyectos mono o multicolor, gastos extra y ajusta el
-            precio final antes de crear el pedido.
+            Ingresa los totales del slicer para el pedido completo o por pieza,
+            agrega insumos del inventario y ajusta el precio final.
           </p>
         </div>
         {onConvertToOrder && (
@@ -297,31 +381,78 @@ export default function CostCalculator({ rolls, onConvertToOrder }) {
             <div>
               <h2>Calculadora</h2>
               <p className="muted">
-                Los consumos y gastos se calculan por pieza y se multiplican
-                por la cantidad.
+                {isPerOrder
+                  ? "Modo por pedido completo: ingresa los totales de la cama/lote y calculamos el valor unitario."
+                  : "Modo por pieza: los consumos se multiplican por el número de piezas."}
               </p>
             </div>
           </div>
           <div className="calculator-fields">
-            <label>
-              Impresora
-              <select
-                value={printerId}
-                onChange={(event) => setPrinterId(event.target.value)}
+            <div className="input-mode-bar">
+              <div>
+                <strong>¿Cómo vas a ingresar los datos?</strong>
+                <small>
+                  {isPerOrder
+                    ? "Total del lote/pedido (ideal para lo que muestra el slicer)"
+                    : "Por una sola pieza (se multiplica por las unidades)"}
+                </small>
+              </div>
+              <div
+                aria-label="Modo de ingreso de datos"
+                className="filament-mode-toggle"
+                role="group"
               >
-                <option value="">Usar parámetros promedio del taller</option>
-                {printers
-                  .filter((printer) => printer.status !== "inactive")
-                  .map((printer) => (
-                    <option key={printer.id} value={printer.id}>
-                      {printer.name} · {printer.power_w} W
-                    </option>
-                  ))}
-              </select>
-            </label>
+                <button
+                  aria-pressed={isPerOrder}
+                  className={isPerOrder ? "active" : ""}
+                  onClick={() => handleInputModeChange("per_order")}
+                  type="button"
+                >
+                  Por pedido completo
+                </button>
+                <button
+                  aria-pressed={!isPerOrder}
+                  className={!isPerOrder ? "active" : ""}
+                  onClick={() => handleInputModeChange("per_unit")}
+                  type="button"
+                >
+                  Por pieza
+                </button>
+              </div>
+            </div>
+
+            <div className="field-grid">
+              <label>
+                Impresora
+                <select
+                  value={printerId}
+                  onChange={(event) => setPrinterId(event.target.value)}
+                >
+                  <option value="">Usar parámetros promedio del taller</option>
+                  {printers
+                    .filter((printer) => printer.status !== "inactive")
+                    .map((printer) => (
+                      <option key={printer.id} value={printer.id}>
+                        {printer.name} · {printer.power_w} W
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <label>
+                Número de piezas del pedido
+                <input
+                  min="1"
+                  onChange={(event) => setQuantity(event.target.value)}
+                  step="1"
+                  type="number"
+                  value={quantity}
+                />
+              </label>
+            </div>
 
             <FilamentRowsEditor
               currencyCode={settings.currency_code}
+              inputMode={inputMode}
               onAddRow={handleAddFilamentRow}
               onRemoveRow={handleRemoveFilamentRow}
               onUpdateRow={handleUpdateFilamentRow}
@@ -330,9 +461,22 @@ export default function CostCalculator({ rolls, onConvertToOrder }) {
               rows={filamentRows}
             />
 
+            <HardwareRowsEditor
+              currencyCode={settings.currency_code}
+              hardwareItems={hardwareItems}
+              inputMode={inputMode}
+              onAddRow={handleAddHardwareRow}
+              onRemoveRow={handleRemoveHardwareRow}
+              onUpdateRow={handleUpdateHardwareRow}
+              quantity={safeQuantity}
+              rows={hardwareRows}
+            />
+
             <div className="field-grid">
               <label>
-                Tiempo de impresión / pieza (h)
+                {isPerOrder
+                  ? "Tiempo total de impresión (h)"
+                  : "Tiempo de impresión / pieza (h)"}
                 <input
                   min="0"
                   onChange={(event) => setHours(event.target.value)}
@@ -342,17 +486,9 @@ export default function CostCalculator({ rolls, onConvertToOrder }) {
                 />
               </label>
               <label>
-                Número de piezas
-                <input
-                  min="1"
-                  onChange={(event) => setQuantity(event.target.value)}
-                  step="1"
-                  type="number"
-                  value={quantity}
-                />
-              </label>
-              <label>
-                Postprocesamiento / mano de obra (h)
+                {isPerOrder
+                  ? "Postprocesamiento / mano de obra total (h)"
+                  : "Postprocesamiento / mano de obra / pieza (h)"}
                 <input
                   min="0"
                   onChange={(event) =>
@@ -363,7 +499,7 @@ export default function CostCalculator({ rolls, onConvertToOrder }) {
                   value={postProcessingHours}
                 />
               </label>
-              <label>
+              <label className="span-two">
                 Margen de ganancia (% sobre costo)
                 <input
                   min="0"
@@ -387,11 +523,13 @@ export default function CostCalculator({ rolls, onConvertToOrder }) {
                   }
                   type="checkbox"
                 />
-                Agregar material de empaque
+                Agregar gasto adicional de empaque (fuera de inventario)
               </label>
               {includePackaging && (
                 <label>
-                  Costo de empaque por pieza ({settings.currency_code})
+                  {isPerOrder
+                    ? `Costo total de empaque (${settings.currency_code})`
+                    : `Costo de empaque por pieza (${settings.currency_code})`}
                   <input
                     min="0"
                     onChange={(event) => setPackagingCost(event.target.value)}
@@ -402,7 +540,11 @@ export default function CostCalculator({ rolls, onConvertToOrder }) {
                 </label>
               )}
               <div className="calculator-extra-heading">
-                <strong>Otros gastos por pieza</strong>
+                <strong>
+                  {isPerOrder
+                    ? "Otros gastos del pedido"
+                    : "Otros gastos por pieza"}
+                </strong>
                 <button
                   className="button secondary compact-button"
                   onClick={() =>
@@ -438,12 +580,14 @@ export default function CostCalculator({ rolls, onConvertToOrder }) {
                               ),
                             )
                           }
-                          placeholder="Ej. Adhesivo, transporte, argolla…"
+                          placeholder="Ej. Domicilio, diseño…"
                           value={expense.description}
                         />
                       </label>
                       <label>
-                        Valor por pieza ({settings.currency_code})
+                        {isPerOrder
+                          ? `Valor total (${settings.currency_code})`
+                          : `Valor por pieza (${settings.currency_code})`}
                         <input
                           min="0"
                           onChange={(event) =>
@@ -479,10 +623,6 @@ export default function CostCalculator({ rolls, onConvertToOrder }) {
                   </p>
                 </>
               )}
-              <p className="muted">
-                Al convertir en pedido, los gastos adicionales se transfieren
-                como costo extra del pedido.
-              </p>
             </div>
 
             {!hasValidFilament && (
@@ -501,54 +641,54 @@ export default function CostCalculator({ rolls, onConvertToOrder }) {
 
           <div className="estimate-list">
             <div>
-              <span>Material por pieza</span>
-              <strong>{fmt(estimate.materialCostPerUnit)}</strong>
+              <span>Material total ({safeQuantity} {safeQuantity === 1 ? "pieza" : "piezas"})</span>
+              <strong>{fmt(estimate.totalMaterialCost)}</strong>
             </div>
-            {estimate.filamentBreakdown.filter((item) => item.roll && item.gramsPerUnit > 0)
+            {estimate.filamentBreakdown.filter((item) => item.roll && item.totalGrams > 0)
               .length > 1 &&
               estimate.filamentBreakdown
-                .filter((item) => item.roll && item.gramsPerUnit > 0)
+                .filter((item) => item.roll && item.totalGrams > 0)
                 .map((item) => (
                   <div className="estimate-subitem" key={item.id}>
                     <span>
                       ↳ {item.roll.brand} · {item.roll.material} ·{" "}
-                      {item.roll.color} ({item.gramsPerUnit} g)
+                      {item.roll.color} ({item.totalGrams} g)
                     </span>
-                    <strong>{fmt(item.costPerUnit)}</strong>
+                    <strong>{fmt(item.totalMaterialCost)}</strong>
                   </div>
                 ))}
-            <div>
-              <span>Energía por pieza</span>
-              <strong>{fmt(estimate.energyCostPerUnit)}</strong>
-            </div>
-            <div>
-              <span>Desgaste de máquina por pieza</span>
-              <strong>{fmt(estimate.machineWearCostPerUnit)}</strong>
-            </div>
-            <div>
-              <span>Mano de obra / postprocesamiento por pieza</span>
-              <strong>{fmt(estimate.laborCostPerUnit)}</strong>
-            </div>
-            {includePackaging && (
+            {estimate.totalHardwareCost > 0 && (
               <div>
-                <span>Material de empaque por pieza</span>
-                <strong>{fmt(packagingCostPerUnit)}</strong>
+                <span>Insumos y accesorios</span>
+                <strong>{fmt(estimate.totalHardwareCost)}</strong>
               </div>
             )}
-            {describedExpenses.map((expense) => (
-              <div key={expense.id}>
-                <span>{expense.description} por pieza</span>
-                <strong>{fmt(nonNegativeNumber(expense.amount))}</strong>
+            <div>
+              <span>Energía ({estimate.totalPrintHours.toFixed(1)} h)</span>
+              <strong>{fmt(estimate.totalEnergyCost)}</strong>
+            </div>
+            <div>
+              <span>Desgaste de máquina</span>
+              <strong>{fmt(estimate.totalMachineWearCost)}</strong>
+            </div>
+            <div>
+              <span>Mano de obra / postprocesamiento</span>
+              <strong>{fmt(estimate.totalLaborCost)}</strong>
+            </div>
+            {estimate.totalExtraCost > 0 && (
+              <div>
+                <span>Otros gastos adicionales</span>
+                <strong>{fmt(estimate.totalExtraCost)}</strong>
               </div>
-            ))}
+            )}
             <div className="estimate-total">
               <span>Costo estimado por pieza</span>
               <strong>{fmt(estimate.unitCost)}</strong>
             </div>
             <div className="estimate-total">
               <span>
-                Costo estimado · {safeQuantity}{" "}
-                {safeQuantity === 1 ? "pieza" : "piezas"}
+                Costo total del pedido ({safeQuantity}{" "}
+                {safeQuantity === 1 ? "pieza" : "piezas"})
               </span>
               <strong>{fmt(estimate.totalCost)}</strong>
             </div>
