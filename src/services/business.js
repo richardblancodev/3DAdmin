@@ -198,3 +198,46 @@ export async function deleteProduct(id) {
   if (error)
     throw new Error(`No se pudo eliminar el producto: ${error.message}`);
 }
+export async function getCompanyMembers() {
+  const client = requireSupabase();
+  const { data, error } = await client.rpc("list_company_members");
+  if (error)
+    throw new Error(`No se pudo cargar el equipo: ${error.message}`);
+  return data ?? [];
+}
+export async function updateCompanyMemberRole(userId, role) {
+  const client = requireSupabase();
+  const { error } = await client.rpc("update_company_member_role", {
+    p_target_user_id: userId,
+    p_role: role,
+  });
+  if (error)
+    throw new Error(`No se pudo actualizar el rol: ${error.message}`);
+}
+export async function removeCompanyMember(userId) {
+  const client = requireSupabase();
+  const { error } = await client.rpc("remove_company_member", {
+    p_target_user_id: userId,
+  });
+  if (error)
+    throw new Error(`No se pudo remover al usuario: ${error.message}`);
+}
+export async function inviteCompanyMember({ email, companyId, role = "member" }) {
+  const client = requireSupabase();
+  const { data, error } = await client.functions.invoke(
+    "admin-provision-user",
+    {
+      body: { email, company_id: companyId, role },
+    },
+  );
+  if (error) {
+    let detail = data?.error ?? error.message;
+    if (error.context instanceof Response) {
+      const responseBody = await error.context.json().catch(() => null);
+      detail = responseBody?.error ?? detail;
+    }
+    throw new Error(detail || "No se pudo enviar la invitación.");
+  }
+  if (data?.error) throw new Error(data.error);
+  return data;
+}

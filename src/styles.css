@@ -727,6 +727,11 @@ td strong {
   font-size: 11px;
   text-align: center;
 }
+.auth-footer-actions {
+  display: flex;
+  justify-content: center;
+  margin-top: 14px;
+}
 .full-width {
   width: 100%;
   min-height: 42px;

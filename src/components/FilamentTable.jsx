@@ -1,4 +1,4 @@
-import { Box, PackageOpen, Pencil } from "lucide-react";
+import { Archive, ArchiveRestore, Box, PackageOpen, Pencil } from "lucide-react";
 import { formatCurrency } from "../utils/business";
 const number = new Intl.NumberFormat("es-CO", {
   maximumFractionDigits: 0,
@@ -8,6 +8,7 @@ export default function FilamentTable({
   loading,
   currencyCode = "COP",
   onEdit,
+  onToggleArchive,
   supplierNames,
 }) {
   if (loading)
@@ -88,14 +89,40 @@ export default function FilamentTable({
                 </td>
                 <td>{formatCurrency(roll.cost, currencyCode)}</td>
                 <td>
-                  <button
-                    aria-label={`Editar bobina ${roll.brand} ${roll.color}`}
-                    className="icon-button"
-                    onClick={() => onEdit(roll)}
-                    type="button"
-                  >
-                    <Pencil size={15} />
-                  </button>
+                  <div className="row-actions">
+                    <button
+                      aria-label={`Editar bobina ${roll.brand} ${roll.color}`}
+                      className="icon-button"
+                      onClick={() => onEdit(roll)}
+                      title="Editar bobina"
+                      type="button"
+                    >
+                      <Pencil size={15} />
+                    </button>
+                    {onToggleArchive && (
+                      <button
+                        aria-label={
+                          roll.status === "archived"
+                            ? `Restaurar bobina ${roll.brand} ${roll.color}`
+                            : `Archivar bobina ${roll.brand} ${roll.color}`
+                        }
+                        className="icon-button"
+                        onClick={() => onToggleArchive(roll)}
+                        title={
+                          roll.status === "archived"
+                            ? "Restaurar bobina"
+                            : "Archivar bobina"
+                        }
+                        type="button"
+                      >
+                        {roll.status === "archived" ? (
+                          <ArchiveRestore size={15} />
+                        ) : (
+                          <Archive size={15} />
+                        )}
+                      </button>
+                    )}
+                  </div>
                 </td>
               </tr>
             );

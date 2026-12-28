@@ -4,7 +4,7 @@ export async function getFilamentRolls() {
   const { data, error } = await supabase
     .from("filament_rolls")
     .select(
-      "id, brand, material, color, initial_weight_g, remaining_weight_g, cost, supplier_id, created_at",
+      "id, brand, material, color, initial_weight_g, remaining_weight_g, cost, status, supplier_id, created_at",
     )
     .order("created_at", { ascending: false });
   if (error)
@@ -38,4 +38,15 @@ export async function updateFilamentRoll(id, input) {
   });
   if (error)
     throw new Error(`No se pudo actualizar la bobina: ${error.message}`);
+}
+export async function setFilamentRollArchived(id, archived) {
+  if (!supabase) throw new Error("Supabase no está configurado.");
+  const { error } = await supabase.rpc("set_filament_roll_archived", {
+    p_roll_id: id,
+    p_archived: archived,
+  });
+  if (error)
+    throw new Error(
+      `No se pudo ${archived ? "archivar" : "restaurar"} la bobina: ${error.message}`,
+    );
 }

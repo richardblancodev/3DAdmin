@@ -88,9 +88,7 @@ Deno.serve(async (request) => {
   if (adminError) {
     return respond(500, { error: "No se pudo verificar el permiso de administrador." }, corsOrigin);
   }
-  if (!adminRecord) {
-    return respond(403, { error: "Solo un administrador global puede crear usuarios." }, corsOrigin);
-  }
+  const isPlatformAdmin = Boolean(adminRecord);
 
   let body;
   try {
@@ -106,6 +104,36 @@ Deno.serve(async (request) => {
   const companyId = typeof body.company_id === "string" ? body.company_id : "";
   const companyName =
     typeof body.company_name === "string" ? body.company_name.trim() : "";
+  const requestedRole =
+    typeof body.role === "string" && ["admin", "member"].includes(body.role)
+      ? body.role
+      : "member";
+
+  if (!isPlatformAdmin) {
+    if (!companyId || companyName) {
+      return respond(
+        403,
+        { error: "Solo un administrador global puede crear empresas nuevas." },
+        corsOrigin,
+      );
+    }
+    const { data: membership, error: memberCheckError } = await adminClient
+      .from("company_memberships")
+      .select("role")
+      .eq("company_id", companyId)
+      .eq("user_id", authData.user.id)
+      .maybeSingle();
+    if (memberCheckError) {
+      return respond(500, { error: "No se pudo verificar tu rol en la empresa." }, corsOrigin);
+    }
+    if (!membership || !["owner", "admin"].includes(membership.role)) {
+      return respond(
+        403,
+        { error: "Solo el propietario o administrador de la empresa puede invitar usuarios." },
+        corsOrigin,
+      );
+    }
+  }
   if (
     !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
     email.length > 254 ||
@@ -156,7 +184,7 @@ Deno.serve(async (request) => {
       .insert({
         company_id: targetCompanyId,
         user_id: invitedUserId,
-        role: "member",
+        role: companyName ? "owner" : requestedRole,
       });
     if (membershipError) throw membershipError;
 

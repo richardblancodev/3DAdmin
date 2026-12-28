@@ -105,7 +105,8 @@ export default function App() {
       }
       setSession(nextSession);
     });
-    return () => subscription.unsubscribe();
+    const activeRolls = rolls.filter((roll) => roll.status !== "archived");
+  return () => subscription.unsubscribe();
   }, []);
   useEffect(() => {
     if (!session) {
@@ -144,7 +145,8 @@ export default function App() {
       .finally(() => {
         if (active) setAccessLoading(false);
       });
-    return () => {
+    const activeRolls = rolls.filter((roll) => roll.status !== "archived");
+  return () => {
       active = false;
     };
   }, [session?.user.id]);
@@ -303,6 +305,7 @@ export default function App() {
     settings: "Configuración",
     admin: "Empresas y usuarios",
   };
+  const activeRolls = rolls.filter((roll) => roll.status !== "archived");
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -490,7 +493,7 @@ export default function App() {
             />
           )}
           {activeModule === "dashboard" && (
-            <Dashboard onNavigate={setActiveModule} rolls={rolls} />
+            <Dashboard onNavigate={setActiveModule} rolls={activeRolls} />
           )}
           {loadError && activeModule === "inventory" && (
             <p className="message error" role="alert">
@@ -510,7 +513,7 @@ export default function App() {
                 setOrderDraft(draft);
                 setActiveModule("orders");
               }}
-              rolls={rolls}
+              rolls={activeRolls}
             />
           )}
           {activeModule === "orders" && (
@@ -518,7 +521,7 @@ export default function App() {
               initialDraft={orderDraft}
               onDraftConsumed={() => setOrderDraft(null)}
               onInventoryUpdated={loadRolls}
-              rolls={rolls}
+              rolls={activeRolls}
             />
           )}
           {activeModule === "payments" && <PaymentsModule />}
@@ -530,7 +533,9 @@ export default function App() {
           {activeModule === "suppliers" && <SuppliersModule />}
           {activeModule === "reports" && <ReportsModule />}
           {activeModule === "fiscal" && <FiscalModule />}
-          {activeModule === "settings" && <SettingsModule />}
+          {activeModule === "settings" && (
+            <SettingsModule accessContext={accessContext} />
+          )}
         </section>
       </main>
     </div>

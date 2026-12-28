@@ -1,8 +1,12 @@
-import { useEffect, useState } from "react";
-import { Save, Settings2 } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Save, Settings2, Trash2, UserPlus, Users } from "lucide-react";
 import {
+  getCompanyMembers,
   getWorkshopSettings,
+  inviteCompanyMember,
+  removeCompanyMember,
   saveWorkshopSettings,
+  updateCompanyMemberRole,
 } from "../services/business";
 import { defaultWorkshopSettings } from "../utils/business";
 const supportedCurrencies = [
@@ -35,13 +39,49 @@ const supportedCurrencies = [
     label: "Euro (EUR)",
   },
 ];
-export default function SettingsModule() {
+const roleLabels = {
+  owner: "Propietario",
+  admin: "Administrador",
+  member: "Operario",
+};
+
+export default function SettingsModule({ accessContext = null }) {
   const [settings, setSettings] = useState(defaultWorkshopSettings);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [preferencesNotice, setPreferencesNotice] = useState("");
   const [fiscalNotice, setFiscalNotice] = useState("");
+
+  const [members, setMembers] = useState([]);
+  const [membersLoading, setMembersLoading] = useState(true);
+  const [teamBusy, setTeamBusy] = useState(false);
+  const [teamNotice, setTeamNotice] = useState("");
+  const [teamError, setTeamError] = useState("");
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [inviteRole, setInviteRole] = useState("member");
+
+  const companyRole = accessContext?.active_company_role ?? "owner";
+  const canManageAdmin =
+    Boolean(accessContext?.is_platform_admin) ||
+    ["owner", "admin"].includes(companyRole);
+
+  const loadMembers = useCallback(async () => {
+    setMembersLoading(true);
+    setTeamError("");
+    try {
+      setMembers(await getCompanyMembers());
+    } catch (error) {
+      setTeamError(
+        error instanceof Error
+          ? error.message
+          : "No se pudo cargar la lista de equipo.",
+      );
+    } finally {
+      setMembersLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     getWorkshopSettings()
       .then(setSettings)
@@ -53,7 +93,8 @@ export default function SettingsModule() {
         ),
       )
       .finally(() => setLoading(false));
-  }, []);
+    void loadMembers();
+  }, [loadMembers]);
   async function handleSubmit(event, section) {
     event.preventDefault();
     setBusy(true);
@@ -94,6 +135,75 @@ export default function SettingsModule() {
       setBusy(false);
     }
   }
+  async function handleInviteMember(event) {
+    event.preventDefault();
+    if (!accessContext?.active_company_id) return;
+    setTeamBusy(true);
+    setTeamError("");
+    setTeamNotice("");
+    try {
+      const result = await inviteCompanyMember({
+        email: inviteEmail.trim(),
+        companyId: accessContext.active_company_id,
+        role: inviteRole,
+      });
+      setInviteEmail("");
+      setTeamNotice(result?.message ?? "Invitación enviada.");
+      await loadMembers();
+    } catch (error) {
+      setTeamError(
+        error instanceof Error
+          ? error.message
+          : "No se pudo enviar la invitación.",
+      );
+    } finally {
+      setTeamBusy(false);
+    }
+  }
+
+  async function handleRoleChange(userId, nextRole) {
+    setTeamBusy(true);
+    setTeamError("");
+    setTeamNotice("");
+    try {
+      await updateCompanyMemberRole(userId, nextRole);
+      setMembers((current) =>
+        current.map((member) =>
+          member.user_id === userId ? { ...member, role: nextRole } : member,
+        ),
+      );
+      setTeamNotice("Rol actualizado.");
+    } catch (error) {
+      setTeamError(
+        error instanceof Error ? error.message : "No se pudo cambiar el rol.",
+      );
+    } finally {
+      setTeamBusy(false);
+    }
+  }
+
+  async function handleRemoveMember(member) {
+    if (!window.confirm(`¿Remover a ${member.email} de esta empresa?`)) return;
+    setTeamBusy(true);
+    setTeamError("");
+    setTeamNotice("");
+    try {
+      await removeCompanyMember(member.user_id);
+      setMembers((current) =>
+        current.filter((item) => item.user_id !== member.user_id),
+      );
+      setTeamNotice("Miembro removido.");
+    } catch (error) {
+      setTeamError(
+        error instanceof Error
+          ? error.message
+          : "No se pudo remover al miembro.",
+      );
+    } finally {
+      setTeamBusy(false);
+    }
+  }
+
   return (
     <section className="module-page">
       <div className="page-heading">
@@ -106,6 +216,13 @@ export default function SettingsModule() {
           </p>
         </div>
       </div>
+      {!canManageAdmin && (
+        <p className="message info">
+          Tu rol actual es <strong>{roleLabels[companyRole] ?? companyRole}</strong>.
+          Solo propietarios o administradores pueden modificar tarifas, perfil
+          fiscal y miembros del equipo.
+        </p>
+      )}
       {errorMessage && (
         <p className="message error" role="alert">
           {errorMessage}
@@ -175,7 +292,7 @@ export default function SettingsModule() {
           )}
           <button
             className="button primary full-width"
-            disabled={busy || loading}
+            disabled={busy || loading || !canManageAdmin}
             type="submit"
           >
             <Save size={16} />
@@ -320,13 +437,139 @@ export default function SettingsModule() {
           )}
           <button
             className="button primary full-width"
-            disabled={busy || loading}
+            disabled={busy || loading || !canManageAdmin}
             type="submit"
           >
             <Save size={16} />
             {busy ? "Guardando…" : "Guardar perfil fiscal"}
           </button>
         </form>
+      </section>
+      <section className="inventory-panel settings-panel">
+        <div className="panel-heading">
+          <div>
+            <span className="stat-icon blue">
+              <Users size={18} />
+            </span>
+            <h2>Equipo y roles</h2>
+            <p className="muted">
+              Administra los usuarios de tu empresa y sus permisos.
+            </p>
+          </div>
+        </div>
+        <div className="settings-form">
+          {teamError && (
+            <p className="message error" role="alert">
+              {teamError}
+            </p>
+          )}
+          {teamNotice && (
+            <p className="message success" role="status">
+              {teamNotice}
+            </p>
+          )}
+          {membersLoading ? (
+            <p className="muted">Cargando equipo…</p>
+          ) : members.length === 0 ? (
+            <p className="muted">No hay miembros registrados en esta empresa.</p>
+          ) : (
+            <div className="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Usuario</th>
+                    <th>Rol</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {members.map((member) => (
+                    <tr key={member.user_id}>
+                      <td>
+                        <strong>{member.email}</strong>
+                      </td>
+                      <td>
+                        {member.role === "owner" || !canManageAdmin ? (
+                          <span className="badge">
+                            {roleLabels[member.role] ?? member.role}
+                          </span>
+                        ) : (
+                          <select
+                            aria-label={`Rol de ${member.email}`}
+                            disabled={teamBusy}
+                            onChange={(event) =>
+                              void handleRoleChange(
+                                member.user_id,
+                                event.target.value,
+                              )
+                            }
+                            value={member.role}
+                          >
+                            <option value="admin">Administrador</option>
+                            <option value="member">Operario</option>
+                          </select>
+                        )}
+                      </td>
+                      <td>
+                        {canManageAdmin && member.role !== "owner" && (
+                          <button
+                            aria-label={`Remover a ${member.email}`}
+                            className="icon-button danger-icon"
+                            disabled={teamBusy}
+                            onClick={() => void handleRemoveMember(member)}
+                            title="Remover de la empresa"
+                            type="button"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {canManageAdmin && (
+            <form
+              className="form-stack"
+              onSubmit={(event) => void handleInviteMember(event)}
+              style={{ borderTop: "1px solid var(--line)", paddingTop: 14 }}
+            >
+              <div className="field-grid">
+                <label>
+                  Invitar usuario por correo
+                  <input
+                    maxLength={254}
+                    onChange={(event) => setInviteEmail(event.target.value)}
+                    placeholder="operario@taller.com"
+                    required
+                    type="email"
+                    value={inviteEmail}
+                  />
+                </label>
+                <label>
+                  Rol inicial
+                  <select
+                    onChange={(event) => setInviteRole(event.target.value)}
+                    value={inviteRole}
+                  >
+                    <option value="member">Operario</option>
+                    <option value="admin">Administrador</option>
+                  </select>
+                </label>
+              </div>
+              <button
+                className="button secondary"
+                disabled={teamBusy}
+                type="submit"
+              >
+                <UserPlus size={15} />
+                {teamBusy ? "Enviando…" : "Invitar al equipo"}
+              </button>
+            </form>
+          )}
+        </div>
       </section>
     </section>
   );

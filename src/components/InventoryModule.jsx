@@ -11,6 +11,7 @@ import {
 import FilamentForm from "./FilamentForm";
 import FilamentTable from "./FilamentTable";
 import { getWorkshopSettings } from "../services/business";
+import { setFilamentRollArchived } from "../services/inventory";
 import { defaultWorkshopSettings, formatCurrency } from "../utils/business";
 import {
   createHardwareItem,
@@ -43,6 +44,7 @@ export default function InventoryModule({
   const [editingRoll, setEditingRoll] = useState(null);
   const [settings, setSettings] = useState(defaultWorkshopSettings);
   const [filamentSearch, setFilamentSearch] = useState("");
+  const [showArchivedRolls, setShowArchivedRolls] = useState(false);
   const refreshHardware = useCallback(async () => {
     setLoading(true);
     setErrorMessage("");
@@ -248,10 +250,25 @@ export default function InventoryModule({
     movements: "Movimientos",
   };
   const fmt = (amount) => formatCurrency(amount, settings.currency_code);
-  const filteredRolls = rolls.filter((roll) =>
-    `${roll.brand} ${roll.material} ${roll.color}`
-      .toLowerCase()
-      .includes(filamentSearch.trim().toLowerCase()),
+  async function handleToggleArchiveRoll(roll) {
+    setErrorMessage("");
+    try {
+      await setFilamentRollArchived(roll.id, roll.status !== "archived");
+      await onRollsChanged();
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : "No se pudo cambiar el estado de la bobina.",
+      );
+    }
+  }
+  const filteredRolls = rolls.filter(
+    (roll) =>
+      (showArchivedRolls || roll.status !== "archived") &&
+      `${roll.brand} ${roll.material} ${roll.color}`
+        .toLowerCase()
+        .includes(filamentSearch.trim().toLowerCase()),
   );
   const supplierNames = Object.fromEntries(
     suppliers.map((supplier) => [supplier.id, supplier.name]),
@@ -326,20 +343,31 @@ export default function InventoryModule({
                 Saldo actualizado por compras, consumo y ajustes.
               </p>
             </div>
-            <label className="search-box">
-              <Search size={17} />
-              <input
-                aria-label="Buscar bobinas"
-                onChange={(event) => setFilamentSearch(event.target.value)}
-                placeholder="Buscar..."
-                value={filamentSearch}
-              />
-            </label>
+            <div className="order-filters">
+              <label className="checkbox-field" style={{ fontSize: 11, gap: 6 }}>
+                <input
+                  checked={showArchivedRolls}
+                  onChange={(event) => setShowArchivedRolls(event.target.checked)}
+                  type="checkbox"
+                />
+                Mostrar archivadas
+              </label>
+              <label className="search-box">
+                <Search size={17} />
+                <input
+                  aria-label="Buscar bobinas"
+                  onChange={(event) => setFilamentSearch(event.target.value)}
+                  placeholder="Buscar..."
+                  value={filamentSearch}
+                />
+              </label>
+            </div>
           </div>
           <FilamentTable
             currencyCode={settings.currency_code}
             loading={loadingRolls}
             onEdit={setEditingRoll}
+            onToggleArchive={handleToggleArchiveRoll}
             rolls={filteredRolls}
             supplierNames={supplierNames}
           />

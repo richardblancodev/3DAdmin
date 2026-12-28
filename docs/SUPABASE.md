@@ -1,6 +1,6 @@
 # Esquema de Supabase
 
-El esquema se aplica en orden: [`20261019000000_create_inventory.sql`](../supabase/migrations/20261019000000_create_inventory.sql), [`20261019000001_multi_tenant_access.sql`](../supabase/migrations/20261019000001_multi_tenant_access.sql), [`20261019000002_customer_privacy_consent.sql`](../supabase/migrations/20261019000002_customer_privacy_consent.sql) y [`20261221000000_multi_filament_and_price_override.sql`](../supabase/migrations/20261221000000_multi_filament_and_price_override.sql). No copies claves privadas al repositorio.
+El esquema se aplica en orden: [`20261019000000_create_inventory.sql`](../supabase/migrations/20261019000000_create_inventory.sql), [`20261019000001_multi_tenant_access.sql`](../supabase/migrations/20261019000001_multi_tenant_access.sql), [`20261019000002_customer_privacy_consent.sql`](../supabase/migrations/20261019000002_customer_privacy_consent.sql), [`20261221000000_multi_filament_and_price_override.sql`](../supabase/migrations/20261221000000_multi_filament_and_price_override.sql) y [`20261227000000_security_performance_and_team_roles.sql`](../supabase/migrations/20261227000000_security_performance_and_team_roles.sql). No copies claves privadas al repositorio.
 
 ## Tablas
 
