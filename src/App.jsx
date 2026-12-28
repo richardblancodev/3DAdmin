@@ -4,7 +4,6 @@ import {
   Building2,
   Calculator,
   ChartNoAxesCombined,
-  CircleHelp,
   ClipboardList,
   CreditCard,
   FileText,
@@ -436,24 +435,18 @@ export default function App() {
             <FileText size={18} />
             {t("nav.fiscal")}
           </button>
+          <button
+            className={`nav-link ${activeModule === "settings" ? "active" : ""}`}
+            onClick={() => setActiveModule("settings")}
+            type="button"
+          >
+            <Settings2 size={18} />
+            {t("nav.settings")}
+          </button>
             </>
           )}
         </nav>
         <div className="sidebar-bottom">
-          <span className="nav-link disabled">
-            <CircleHelp size={18} />
-            {t("common.language")}
-          </span>
-          {accessContext.active_company_id && (
-            <button
-              className={`nav-link ${activeModule === "settings" ? "active" : ""}`}
-              onClick={() => setActiveModule("settings")}
-              type="button"
-            >
-              <Settings2 size={18} />
-              {t("nav.settings")}
-            </button>
-          )}
           <div className="account-row">
             <span className="avatar">
               {session.user.email?.slice(0, 1).toUpperCase() ?? "U"}

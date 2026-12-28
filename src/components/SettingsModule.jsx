@@ -186,10 +186,14 @@ export default function SettingsModule({ accessContext = null }) {
           member.user_id === userId ? { ...member, role: nextRole } : member,
         ),
       );
-      setTeamNotice("Rol actualizado.");
+      setTeamNotice(lang === "en" ? "Role updated." : "Rol actualizado.");
     } catch (error) {
       setTeamError(
-        error instanceof Error ? error.message : "No se pudo cambiar el rol.",
+        error instanceof Error
+          ? error.message
+          : lang === "en"
+            ? "Could not update role."
+            : "No se pudo cambiar el rol.",
       );
     } finally {
       setTeamBusy(false);
@@ -197,7 +201,14 @@ export default function SettingsModule({ accessContext = null }) {
   }
 
   async function handleRemoveMember(member) {
-    if (!window.confirm(`¿Remover a ${member.email} de esta empresa?`)) return;
+    if (
+      !window.confirm(
+        lang === "en"
+          ? `Remove ${member.email} from this workspace?`
+          : `¿Remover a ${member.email} de esta empresa?`,
+      )
+    )
+      return;
     setTeamBusy(true);
     setTeamError("");
     setTeamNotice("");
@@ -206,12 +217,14 @@ export default function SettingsModule({ accessContext = null }) {
       setMembers((current) =>
         current.filter((item) => item.user_id !== member.user_id),
       );
-      setTeamNotice("Miembro removido.");
+      setTeamNotice(lang === "en" ? "Member removed." : "Miembro removido.");
     } catch (error) {
       setTeamError(
         error instanceof Error
           ? error.message
-          : "No se pudo remover al miembro.",
+          : lang === "en"
+            ? "Could not remove member."
+            : "No se pudo remover al miembro.",
       );
     } finally {
       setTeamBusy(false);
@@ -222,19 +235,16 @@ export default function SettingsModule({ accessContext = null }) {
     <section className="module-page">
       <div className="page-heading">
         <div>
-          <p className="eyebrow">PREFERENCIAS</p>
-          <h1>Configuración</h1>
-          <p className="muted">
-            Ajustes generales que usa el taller para cotizar y presentar
-            importes.
-          </p>
+          <p className="eyebrow">{t("settings.eyebrow")}</p>
+          <h1>{t("titles.settings")}</h1>
+          <p className="muted">{t("settings.subtitle")}</p>
         </div>
       </div>
       {!canManageAdmin && (
         <p className="message info">
-          Tu rol actual es <strong>{roleLabels[companyRole] ?? companyRole}</strong>.
-          Solo propietarios o administradores pueden modificar tarifas, perfil
-          fiscal y miembros del equipo.
+          {lang === "en"
+            ? `Your current role is ${roleLabels[companyRole] ?? companyRole}. Only owners or admins can edit rates, tax profile, and team members.`
+            : `Tu rol actual es ${roleLabels[companyRole] ?? companyRole}. Solo propietarios o administradores pueden modificar tarifas, perfil fiscal y miembros del equipo.`}
         </p>
       )}
       {errorMessage && (
@@ -248,9 +258,11 @@ export default function SettingsModule({ accessContext = null }) {
             <span className="stat-icon purple">
               <Settings2 size={18} />
             </span>
-            <h2>Preferencias del taller</h2>
+            <h2>{t("settings.workshopPrefsTitle")}</h2>
             <p className="muted">
-              Estos valores son privados para tu cuenta de usuario.
+              {lang === "en"
+                ? "These settings apply to quotes and display formats in this workspace."
+                : "Estos valores aplican a cotizaciones y formatos de este taller."}
             </p>
           </div>
         </div>
