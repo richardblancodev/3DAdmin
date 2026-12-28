@@ -1,30 +1,39 @@
 import { Archive, ArchiveRestore, Box, PackageOpen, Pencil } from "lucide-react";
-import { formatCurrency } from "../utils/business";
-const number = new Intl.NumberFormat("es-CO", {
-  maximumFractionDigits: 0,
-});
+import { useI18n } from "../i18n";
+import { formatCurrency, getCurrencyLocale } from "../utils/business";
+
 export default function FilamentTable({
   rolls,
   loading,
   currencyCode = "COP",
+  locale = null,
   onEdit,
   onToggleArchive,
   supplierNames,
 }) {
+  const { lang } = useI18n();
+  const isEn = lang === "en";
+  const number = new Intl.NumberFormat(
+    getCurrencyLocale(currencyCode, locale),
+    { maximumFractionDigits: 0 },
+  );
+
   if (loading)
     return (
       <div className="empty-state">
         <span className="spinner" />
-        Cargando inventario…
+        {isEn ? "Loading inventory…" : "Cargando inventario…"}
       </div>
     );
   if (rolls.length === 0) {
     return (
       <div className="empty-state">
         <PackageOpen size={30} />
-        <strong>Aún no hay bobinas</strong>
+        <strong>{isEn ? "No spools yet" : "Aún no hay bobinas"}</strong>
         <span>
-          Agrega tu primera bobina para empezar a controlar el material.
+          {isEn
+            ? "Add your first spool to start tracking filament."
+            : "Agrega tu primera bobina para empezar a controlar el material."}
         </span>
       </div>
     );
@@ -34,12 +43,12 @@ export default function FilamentTable({
       <table>
         <thead>
           <tr>
-            <th>Filamento</th>
-            <th>Material</th>
-            <th>Color</th>
-            <th>Proveedor</th>
-            <th>Disponible</th>
-            <th>Costo / rollo</th>
+            <th>{isEn ? "Filament" : "Filamento"}</th>
+            <th>{isEn ? "Material" : "Material"}</th>
+            <th>{isEn ? "Color" : "Color"}</th>
+            <th>{isEn ? "Supplier" : "Proveedor"}</th>
+            <th>{isEn ? "Available" : "Disponible"}</th>
+            <th>{isEn ? "Cost / spool" : "Costo / rollo"}</th>
             <th />
           </tr>
         </thead>
@@ -59,7 +68,8 @@ export default function FilamentTable({
                     <span>
                       <strong>{roll.brand}</strong>
                       <small>
-                        Bobina · {number.format(roll.initial_weight_g)} g
+                        {isEn ? "Spool" : "Bobina"} ·{" "}
+                        {number.format(roll.initial_weight_g)} g
                       </small>
                     </span>
                   </div>
@@ -71,7 +81,7 @@ export default function FilamentTable({
                 <td>
                   {roll.supplier_id
                     ? (supplierNames[roll.supplier_id] ??
-                      "Proveedor no disponible")
+                      (isEn ? "Supplier unavailable" : "Proveedor no disponible"))
                     : "—"}
                 </td>
                 <td>
@@ -87,14 +97,14 @@ export default function FilamentTable({
                     </span>
                   </div>
                 </td>
-                <td>{formatCurrency(roll.cost, currencyCode)}</td>
+                <td>{formatCurrency(roll.cost, currencyCode, locale)}</td>
                 <td>
                   <div className="row-actions">
                     <button
-                      aria-label={`Editar bobina ${roll.brand} ${roll.color}`}
+                      aria-label={`${isEn ? "Edit spool" : "Editar bobina"} ${roll.brand} ${roll.color}`}
                       className="icon-button"
                       onClick={() => onEdit(roll)}
-                      title="Editar bobina"
+                      title={isEn ? "Edit spool" : "Editar bobina"}
                       type="button"
                     >
                       <Pencil size={15} />
@@ -103,15 +113,19 @@ export default function FilamentTable({
                       <button
                         aria-label={
                           roll.status === "archived"
-                            ? `Restaurar bobina ${roll.brand} ${roll.color}`
-                            : `Archivar bobina ${roll.brand} ${roll.color}`
+                            ? `${isEn ? "Restore spool" : "Restaurar bobina"} ${roll.brand} ${roll.color}`
+                            : `${isEn ? "Archive spool" : "Archivar bobina"} ${roll.brand} ${roll.color}`
                         }
                         className="icon-button"
                         onClick={() => onToggleArchive(roll)}
                         title={
                           roll.status === "archived"
-                            ? "Restaurar bobina"
-                            : "Archivar bobina"
+                            ? isEn
+                              ? "Restore spool"
+                              : "Restaurar bobina"
+                            : isEn
+                              ? "Archive spool"
+                              : "Archivar bobina"
                         }
                         type="button"
                       >

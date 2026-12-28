@@ -5,6 +5,7 @@ import {
   RotateCcw,
   Search,
 } from "lucide-react";
+import { useI18n } from "../i18n";
 import { getWorkOrders, getWorkshopSettings } from "../services/business";
 import {
   getOrderPayments,
@@ -12,22 +13,27 @@ import {
   getProductReturns,
   recordDeliveredProductReturn,
 } from "../services/payments";
-import { defaultWorkshopSettings, formatCurrency } from "../utils/business";
-
-const conditionLabels = {
-  resalable: "Revendible",
-  repair: "Requiere reparación",
-  scrap: "No aprovechable",
-};
-
-const refundMethodLabels = {
-  cash: "Efectivo",
-  transfer: "Transferencia",
-  card: "Tarjeta",
-  other: "Otro",
-};
+import {
+  defaultWorkshopSettings,
+  formatCurrency,
+  getCurrencyLocale,
+} from "../utils/business";
 
 export default function ProductReturnsModule() {
+  const { lang } = useI18n();
+  const isEn = lang === "en";
+  const conditionLabels = {
+    resalable: isEn ? "Resalable" : "Revendible",
+    repair: isEn ? "Needs repair" : "Requiere reparación",
+    scrap: isEn ? "Scrap / unusable" : "No aprovechable",
+  };
+  const refundMethodLabels = {
+    cash: isEn ? "Cash" : "Efectivo",
+    transfer: isEn ? "Bank transfer" : "Transferencia",
+    card: isEn ? "Card" : "Tarjeta",
+    other: isEn ? "Other" : "Otro",
+  };
+
   const [orders, setOrders] = useState([]);
   const [payments, setPayments] = useState([]);
   const [refunds, setRefunds] = useState([]);
@@ -62,12 +68,14 @@ export default function ProductReturnsModule() {
       setErrorMessage(
         error instanceof Error
           ? error.message
-          : "No se pudieron cargar las devoluciones de productos.",
+          : isEn
+            ? "Could not load product returns."
+            : "No se pudieron cargar las devoluciones de productos.",
       );
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isEn]);
 
   useEffect(() => {
     void refresh();
@@ -140,6 +148,7 @@ export default function ProductReturnsModule() {
       : 0;
   const fmt = (amount) =>
     formatCurrency(amount, settings.currency_code, settings.locale);
+  const dateLocale = getCurrencyLocale(settings.currency_code, settings.locale);
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -159,7 +168,9 @@ export default function ProductReturnsModule() {
         selectedOrder.quantity - (returnedByOrder.get(selectedOrder.id) ?? 0)
     ) {
       setFormError(
-        "La cantidad supera las unidades disponibles para devolución.",
+        isEn
+          ? "Quantity exceeds available units for return."
+          : "La cantidad supera las unidades disponibles para devolución.",
       );
       return;
     }
@@ -170,7 +181,9 @@ export default function ProductReturnsModule() {
       (refundAmount > 0 && (!payment || refundAmount > paymentAvailable + 0.004))
     ) {
       setFormError(
-        "El reembolso debe respetar el valor de las unidades devueltas y el saldo del abono seleccionado.",
+        isEn
+          ? "Refund must match the returned units value and selected payment balance."
+          : "El reembolso debe respetar el valor de las unidades devueltas y el saldo del abono seleccionado.",
       );
       return;
     }
@@ -194,7 +207,9 @@ export default function ProductReturnsModule() {
       setFormError(
         error instanceof Error
           ? error.message
-          : "No se pudo registrar la devolución del producto.",
+          : isEn
+            ? "Could not record product return."
+            : "No se pudo registrar la devolución del producto.",
       );
     } finally {
       setBusy(false);
@@ -205,10 +220,16 @@ export default function ProductReturnsModule() {
     <section className="module-page">
       <div className="page-heading">
         <div>
-          <p className="eyebrow">POSVENTA Y GARANTÍAS</p>
-          <h1>Devoluciones de producto</h1>
+          <p className="eyebrow">
+            {isEn ? "AFTER-SALES & WARRANTY" : "POSVENTA Y GARANTÍAS"}
+          </p>
+          <h1>
+            {isEn ? "Product returns" : "Devoluciones de producto"}
+          </h1>
           <p className="muted">
-            Registra unidades devueltas de pedidos entregados y el reembolso asociado.
+            {isEn
+              ? "Record returned units from delivered orders and any associated refund."
+              : "Registra unidades devueltas de pedidos entregados y el reembolso asociado."}
           </p>
         </div>
         <button
@@ -217,7 +238,7 @@ export default function ProductReturnsModule() {
           onClick={() => void refresh()}
           type="button"
         >
-          Actualizar
+          {isEn ? "Refresh" : "Actualizar"}
         </button>
       </div>
       {errorMessage && (
@@ -226,26 +247,32 @@ export default function ProductReturnsModule() {
         </p>
       )}
       <p className="message info">
-        El reembolso se registra manualmente después de devolver el dinero al
-        cliente. La devolución del producto no aumenta automáticamente el
-        inventario de filamento ni de productos.
+        {isEn
+          ? "Refunds are recorded manually after returning money to the customer. Product returns do not automatically add back filament or inventory."
+          : "El reembolso se registra manualmente después de devolver el dinero al cliente. La devolución del producto no aumenta automáticamente el inventario de filamento ni de productos."}
       </p>
       <div className="stats-grid">
         <article className="stat-card">
           <span className="stat-icon purple">
             <RotateCcw size={18} />
           </span>
-          <span className="stat-label">Unidades devueltas</span>
+          <span className="stat-label">
+            {isEn ? "Returned units" : "Unidades devueltas"}
+          </span>
           <strong>
             {returns.reduce((total, item) => total + item.quantity, 0)}
           </strong>
-          <small>{returns.length} registros de devolución</small>
+          <small>
+            {returns.length} {isEn ? "return records" : "registros de devolución"}
+          </small>
         </article>
         <article className="stat-card">
           <span className="stat-icon green">
             <PackageCheck size={18} />
           </span>
-          <span className="stat-label">Reembolsos asociados</span>
+          <span className="stat-label">
+            {isEn ? "Associated refunds" : "Reembolsos asociados"}
+          </span>
           <strong>
             {fmt(
               [...refundedByProductReturns.values()].reduce(
@@ -254,31 +281,43 @@ export default function ProductReturnsModule() {
               ),
             )}
           </strong>
-          <small>Importe devuelto para productos</small>
+          <small>
+            {isEn ? "Amount refunded for products" : "Importe devuelto para productos"}
+          </small>
         </article>
         <article className="stat-card">
           <span className="stat-icon blue">
             <ClipboardCheck size={18} />
           </span>
-          <span className="stat-label">Pedidos con unidades pendientes</span>
+          <span className="stat-label">
+            {isEn ? "Delivered orders" : "Pedidos con unidades pendientes"}
+          </span>
           <strong>{deliveredOrders.length}</strong>
-          <small>Pedidos entregados que admiten devoluciones</small>
+          <small>
+            {isEn
+              ? "Delivered orders eligible for returns"
+              : "Pedidos entregados que admiten devoluciones"}
+          </small>
         </article>
       </div>
       <section className="inventory-panel">
         <div className="panel-heading orders-toolbar">
           <div>
-            <h2>Pedidos entregados</h2>
+            <h2>{isEn ? "Delivered orders" : "Pedidos entregados"}</h2>
             <p className="muted">
-              La cantidad acumulada de devoluciones no puede superar las unidades del pedido.
+              {isEn
+                ? "Cumulative returned units cannot exceed order quantity."
+                : "La cantidad acumulada de devoluciones no puede superar las unidades del pedido."}
             </p>
           </div>
           <label className="search-box">
             <Search size={16} />
             <input
-              aria-label="Buscar pedidos entregados"
+              aria-label={isEn ? "Search delivered orders" : "Buscar pedidos entregados"}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Buscar pedido o cliente"
+              placeholder={
+                isEn ? "Search order or customer" : "Buscar pedido o cliente"
+              }
               value={search}
             />
           </label>
@@ -286,33 +325,32 @@ export default function ProductReturnsModule() {
         {loading ? (
           <div className="empty-state">
             <span className="spinner" />
-            Cargando pedidos…
+            {isEn ? "Loading orders…" : "Cargando pedidos…"}
           </div>
         ) : visibleOrders.length === 0 ? (
           <div className="empty-state">
             <PackageCheck size={30} />
             <strong>
               {deliveredOrders.length === 0
-                ? "No hay pedidos con unidades pendientes de devolución"
-                : "No hay resultados"}
+                ? isEn
+                  ? "No delivered orders eligible for returns"
+                  : "No hay pedidos con unidades pendientes de devolución"
+                : isEn
+                  ? "No results"
+                  : "No hay resultados"}
             </strong>
-            <span>
-              {deliveredOrders.length === 0
-                ? "Los pedidos entregados aparecerán aquí."
-                : "Prueba otra búsqueda."}
-            </span>
           </div>
         ) : (
           <div className="table-scroll">
             <table>
               <thead>
                 <tr>
-                  <th>Pedido</th>
-                  <th>Cliente</th>
-                  <th>Unidades</th>
-                  <th>Devueltas</th>
-                  <th>Por devolver</th>
-                  <th>Precio</th>
+                  <th>{isEn ? "Order" : "Pedido"}</th>
+                  <th>{isEn ? "Customer" : "Cliente"}</th>
+                  <th>{isEn ? "Units" : "Unidades"}</th>
+                  <th>{isEn ? "Returned" : "Devueltas"}</th>
+                  <th>{isEn ? "Remaining" : "Por devolver"}</th>
+                  <th>{isEn ? "Price" : "Precio"}</th>
                   <th />
                 </tr>
               </thead>
@@ -344,7 +382,7 @@ export default function ProductReturnsModule() {
                           type="button"
                         >
                           <RotateCcw size={15} />
-                          Registrar devolución
+                          {isEn ? "Record return" : "Registrar devolución"}
                         </button>
                       </td>
                     </tr>
@@ -358,35 +396,37 @@ export default function ProductReturnsModule() {
       <section className="inventory-panel">
         <div className="panel-heading">
           <div>
-            <h2>Historial de productos devueltos</h2>
-            <p className="muted">
-              Se conserva el estado del artículo y el reembolso registrado.
-            </p>
+            <h2>
+              {isEn ? "Product return history" : "Historial de productos devueltos"}
+            </h2>
           </div>
         </div>
         {loading ? (
           <div className="empty-state">
             <span className="spinner" />
-            Cargando historial…
+            {isEn ? "Loading history…" : "Cargando historial…"}
           </div>
         ) : returns.length === 0 ? (
           <div className="empty-state">
             <ClipboardCheck size={28} />
-            <strong>Aún no hay devoluciones de productos</strong>
-            <span>Los registros aparecerán aquí después de capturarlos.</span>
+            <strong>
+              {isEn
+                ? "No product returns yet"
+                : "Aún no hay devoluciones de productos"}
+            </strong>
           </div>
         ) : (
           <div className="table-scroll">
             <table>
               <thead>
                 <tr>
-                  <th>Fecha</th>
-                  <th>Pedido</th>
-                  <th>Cliente</th>
-                  <th>Unidades</th>
-                  <th>Estado del producto</th>
-                  <th>Reembolso</th>
-                  <th>Nota</th>
+                  <th>{isEn ? "Date" : "Fecha"}</th>
+                  <th>{isEn ? "Order" : "Pedido"}</th>
+                  <th>{isEn ? "Customer" : "Cliente"}</th>
+                  <th>{isEn ? "Units" : "Unidades"}</th>
+                  <th>{isEn ? "Condition" : "Estado del producto"}</th>
+                  <th>{isEn ? "Refund" : "Reembolso"}</th>
+                  <th>{isEn ? "Note" : "Nota"}</th>
                 </tr>
               </thead>
               <tbody>
@@ -398,14 +438,20 @@ export default function ProductReturnsModule() {
                   return (
                     <tr key={item.id}>
                       <td>
-                        {new Date(item.created_at).toLocaleString("es-CO")}
+                        {new Date(item.created_at).toLocaleString(dateLocale)}
                       </td>
-                      <td>{order?.product_name ?? "Pedido"}</td>
+                      <td>
+                        {order?.product_name ?? (isEn ? "Order" : "Pedido")}
+                      </td>
                       <td>{order?.customer_name ?? "—"}</td>
                       <td>{item.quantity}</td>
                       <td>{conditionLabels[item.item_condition]}</td>
                       <td>
-                        {refundAmount > 0 ? fmt(refundAmount) : "Sin reembolso"}
+                        {refundAmount > 0
+                          ? fmt(refundAmount)
+                          : isEn
+                            ? "No refund"
+                            : "Sin reembolso"}
                       </td>
                       <td>{item.notes || "—"}</td>
                     </tr>
@@ -433,7 +479,9 @@ export default function ProductReturnsModule() {
           >
             <div className="modal-heading">
               <div>
-                <p className="eyebrow">DEVOLUCIÓN POSVENTA</p>
+                <p className="eyebrow">
+                  {isEn ? "AFTER-SALES RETURN" : "DEVOLUCIÓN POSVENTA"}
+                </p>
                 <h2 id="product-return-title">{selectedOrder.product_name}</h2>
                 <p className="muted">{selectedOrder.customer_name}</p>
               </div>
@@ -443,7 +491,9 @@ export default function ProductReturnsModule() {
               onSubmit={(event) => void handleSubmit(event)}
             >
               <label>
-                Unidades que devuelve el cliente
+                {isEn
+                  ? "Units returned by customer"
+                  : "Unidades que devuelve el cliente"}
                 <input
                   max={
                     selectedOrder.quantity -
@@ -461,17 +511,20 @@ export default function ProductReturnsModule() {
                 />
               </label>
               <label>
-                Estado del producto recibido
+                {isEn
+                  ? "Condition of returned item"
+                  : "Estado del producto recibido"}
                 <select defaultValue="resalable" name="item_condition">
-                  <option value="resalable">Revendible</option>
-                  <option value="repair">Requiere reparación</option>
-                  <option value="scrap">No aprovechable</option>
+                  <option value="resalable">{conditionLabels.resalable}</option>
+                  <option value="repair">{conditionLabels.repair}</option>
+                  <option value="scrap">{conditionLabels.scrap}</option>
                 </select>
               </label>
               <p className="message info">
-                Reembolso máximo acumulado para estas unidades:{" "}
-                <strong>{fmt(maxRefundForQuantity)}</strong>. Confirma el
-                reembolso externamente antes de registrarlo.
+                {isEn
+                  ? "Max cumulative refund for these units:"
+                  : "Reembolso máximo acumulado para estas unidades:"}{" "}
+                <strong>{fmt(maxRefundForQuantity)}</strong>.
               </p>
               {formError && (
                 <p className="message error" role="alert">
@@ -479,9 +532,13 @@ export default function ProductReturnsModule() {
                 </p>
               )}
               <label>
-                Abono a reembolsar (opcional)
+                {isEn
+                  ? "Payment to refund (optional)"
+                  : "Abono a reembolsar (opcional)"}
                 <select defaultValue="" name="payment_id">
-                  <option value="">Sin reembolso</option>
+                  <option value="">
+                    {isEn ? "No refund" : "Sin reembolso"}
+                  </option>
                   {availablePayments.map((payment) => {
                     const available =
                       payment.amount -
@@ -489,16 +546,16 @@ export default function ProductReturnsModule() {
                     return (
                       <option key={payment.id} value={payment.id}>
                         {new Date(payment.created_at).toLocaleDateString(
-                          "es-CO",
+                          dateLocale,
                         )}{" "}
-                        · Disponible {fmt(available)}
+                        · {isEn ? "Available" : "Disponible"} {fmt(available)}
                       </option>
                     );
                   })}
                 </select>
               </label>
               <label>
-                Importe a devolver
+                {isEn ? "Refund amount" : "Importe a devolver"}
                 <input
                   defaultValue="0"
                   max={maxRefundForQuantity}
@@ -510,20 +567,26 @@ export default function ProductReturnsModule() {
                 />
               </label>
               <label>
-                Método de reembolso
+                {isEn ? "Refund method" : "Método de reembolso"}
                 <select defaultValue="transfer" name="refund_method">
-                  <option value="cash">Efectivo</option>
-                  <option value="transfer">Transferencia</option>
-                  <option value="card">Tarjeta</option>
-                  <option value="other">Otro</option>
+                  <option value="cash">{refundMethodLabels.cash}</option>
+                  <option value="transfer">
+                    {refundMethodLabels.transfer}
+                  </option>
+                  <option value="card">{refundMethodLabels.card}</option>
+                  <option value="other">{refundMethodLabels.other}</option>
                 </select>
               </label>
               <label>
-                Nota (opcional)
+                {isEn ? "Note (optional)" : "Nota (opcional)"}
                 <input
                   maxLength={500}
                   name="notes"
-                  placeholder="Motivo, revisión o detalle del artículo"
+                  placeholder={
+                    isEn
+                      ? "Reason, inspection, or item details"
+                      : "Motivo, revisión o detalle del artículo"
+                  }
                 />
               </label>
               <div className="form-actions">
@@ -533,14 +596,20 @@ export default function ProductReturnsModule() {
                   onClick={() => setSelectedOrder(null)}
                   type="button"
                 >
-                  Cancelar
+                  {isEn ? "Cancel" : "Cancelar"}
                 </button>
                 <button
                   className="button primary"
                   disabled={busy}
                   type="submit"
                 >
-                  {busy ? "Guardando…" : "Guardar devolución"}
+                  {busy
+                    ? isEn
+                      ? "Saving…"
+                      : "Guardando…"
+                    : isEn
+                      ? "Save return"
+                      : "Guardar devolución"}
                 </button>
               </div>
             </form>

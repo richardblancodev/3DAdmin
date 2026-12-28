@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Download, FileSpreadsheet } from "lucide-react";
+import { useI18n } from "../i18n";
 import { getAdministrativeReportData } from "../services/reports";
 import {
   defaultWorkshopSettings,
@@ -806,6 +807,8 @@ async function downloadWorkbook(data, startDate, endDate, reportType) {
 }
 
 export default function ReportsModule() {
+  const { lang } = useI18n();
+  const isEn = lang === "en";
   const [data, setData] = useState(null);
   const [settings, setSettings] = useState(defaultWorkshopSettings);
   const [loading, setLoading] = useState(true);
@@ -916,9 +919,12 @@ export default function ReportsModule() {
 
   const fmt = (amount) =>
     formatCurrency(amount, settings.currency_code, settings.locale);
+  const taxLabel = settings.tax_label || "IVA";
   const dateValidationError =
     startDate && endDate && startDate > endDate
-      ? "La fecha inicial no puede ser posterior a la fecha final."
+      ? isEn
+        ? "Start date cannot be after end date."
+        : "La fecha inicial no puede ser posterior a la fecha final."
       : "";
   const download = async (reportType) => {
     if (!data) return;
@@ -932,8 +938,10 @@ export default function ReportsModule() {
     } catch (error) {
       setErrorMessage(
         error instanceof Error
-          ? `No se pudo generar el archivo Excel: ${error.message}`
-          : "No se pudo generar el archivo Excel.",
+          ? `${isEn ? "Could not generate Excel file:" : "No se pudo generar el archivo Excel:"} ${error.message}`
+          : isEn
+            ? "Could not generate Excel file."
+            : "No se pudo generar el archivo Excel.",
       );
     }
   };
@@ -942,11 +950,16 @@ export default function ReportsModule() {
     <section className="module-page">
       <div className="page-heading">
         <div>
-          <p className="eyebrow">ANÁLISIS DEL TALLER</p>
-          <h1>Informes administrativos</h1>
+          <p className="eyebrow">
+            {isEn ? "WORKSHOP ANALYTICS" : "ANÁLISIS DEL TALLER"}
+          </p>
+          <h1>
+            {isEn ? "Administrative reports" : "Informes administrativos"}
+          </h1>
           <p className="muted">
-            Valida ingresos, impuestos, pagos, compras y existencias; descarga
-            los datos en libros de Excel con hojas separadas.
+            {isEn
+              ? "Review revenue, taxes, payments, purchases, and stock; export to multi-sheet Excel workbooks."
+              : "Valida ingresos, impuestos, pagos, compras y existencias; descarga los datos en libros de Excel con hojas separadas."}
           </p>
         </div>
         <button
@@ -955,7 +968,7 @@ export default function ReportsModule() {
           onClick={() => void refresh()}
           type="button"
         >
-          Actualizar datos
+          {isEn ? "Refresh data" : "Actualizar datos"}
         </button>
       </div>
       {errorMessage && (
@@ -971,26 +984,26 @@ export default function ReportsModule() {
       {loading ? (
         <div className="inventory-panel empty-state">
           <span className="spinner" />
-          Cargando datos administrativos y contables…
+          {isEn
+            ? "Loading administrative & accounting data…"
+            : "Cargando datos administrativos y contables…"}
         </div>
       ) : data && stats ? (
         <>
           <section className="inventory-panel">
             <div className="panel-heading">
               <div>
-                <h2>Periodo de revisión</h2>
+                <h2>{isEn ? "Review period" : "Periodo de revisión"}</h2>
                 <p className="muted">
-                  El rango filtra transacciones y pedidos por fecha de creación.
-                  Recaudos y reembolsos se limitan a la fecha de cada
-                  transacción; saldos y devoluciones asociadas a un pedido
-                  muestran su acumulado actual. Inventario, clientes, catálogo
-                  y configuración reflejan su estado actual.
+                  {isEn
+                    ? "The date range filters orders and transactions by creation date. Inventory, customers, catalog, and settings reflect their current state."
+                    : "El rango filtra transacciones y pedidos por fecha de creación. Inventario, clientes, catálogo y configuración reflejan su estado actual."}
                 </p>
               </div>
             </div>
             <div className="field-grid report-date-filters">
               <label>
-                Desde
+                {isEn ? "From" : "Desde"}
                 <input
                   onChange={(event) => setStartDate(event.target.value)}
                   type="date"
@@ -998,7 +1011,7 @@ export default function ReportsModule() {
                 />
               </label>
               <label>
-                Hasta
+                {isEn ? "To" : "Hasta"}
                 <input
                   onChange={(event) => setEndDate(event.target.value)}
                   type="date"
@@ -1013,7 +1026,7 @@ export default function ReportsModule() {
                 }}
                 type="button"
               >
-                Todo el historial
+                {isEn ? "All history" : "Todo el historial"}
               </button>
             </div>
           </section>
@@ -1022,61 +1035,88 @@ export default function ReportsModule() {
               <span className="stat-icon purple">
                 <FileSpreadsheet size={18} />
               </span>
-              <span className="stat-label">Pedidos creados</span>
+              <span className="stat-label">
+                {isEn ? "Orders created" : "Pedidos creados"}
+              </span>
               <strong>{stats.orderCount}</strong>
-              <small>{stats.deliveredCount} entregados en el periodo</small>
+              <small>
+                {stats.deliveredCount}{" "}
+                {isEn ? "delivered in period" : "entregados en el periodo"}
+              </small>
             </article>
             <article className="stat-card">
               <span className="stat-icon green">
                 <FileSpreadsheet size={18} />
               </span>
-              <span className="stat-label">Venta neta antes de IVA</span>
+              <span className="stat-label">
+                {isEn
+                  ? `Net sales before ${taxLabel}`
+                  : `Venta neta antes de ${taxLabel}`}
+              </span>
               <strong>{fmt(stats.netRevenue)}</strong>
-              <small>Entregas menos devoluciones de producto</small>
+              <small>
+                {isEn
+                  ? "Deliveries minus product returns"
+                  : "Entregas menos devoluciones de producto"}
+              </small>
             </article>
             <article className="stat-card">
               <span className="stat-icon blue">
                 <FileSpreadsheet size={18} />
               </span>
-              <span className="stat-label">Recaudo neto registrado</span>
+              <span className="stat-label">
+                {isEn ? "Net cash collected" : "Recaudo neto registrado"}
+              </span>
               <strong>{fmt(stats.netCash)}</strong>
-              <small>Abonos menos reembolsos registrados</small>
+              <small>
+                {isEn
+                  ? "Payments minus recorded refunds"
+                  : "Abonos menos reembolsos registrados"}
+              </small>
             </article>
             <article className="stat-card">
               <span className="stat-icon purple">
                 <FileSpreadsheet size={18} />
               </span>
-              <span className="stat-label">Compras documentadas</span>
+              <span className="stat-label">
+                {isEn ? "Documented purchases" : "Compras documentadas"}
+              </span>
               <strong>{fmt(stats.expenses)}</strong>
-              <small>Total de compras con importe capturado</small>
+              <small>
+                {isEn
+                  ? "Purchases with recorded total"
+                  : "Total de compras con importe capturado"}
+              </small>
             </article>
           </div>
           <p className="message info">
-            Revisión del periodo: ventas de pedidos creados en el rango,
-            entregados, con IVA incluido{" "}
-            <strong>{fmt(stats.deliveredSales)}</strong>; IVA neto registrado{" "}
-            <strong>{fmt(stats.netVat)}</strong>; reembolsos por productos{" "}
-            <strong>{fmt(stats.productRefunds)}</strong>. Estos reportes son
-            auxiliares: no reemplazan libros oficiales, declaraciones ni
-            documentos tributarios.
+            {isEn
+              ? `Period summary: delivered sales (incl. ${taxLabel}) ${fmt(stats.deliveredSales)}; net ${taxLabel} ${fmt(stats.netVat)}; product refunds ${fmt(stats.productRefunds)}.`
+              : `Revisión del periodo: ventas de pedidos entregados con ${taxLabel} incluido ${fmt(stats.deliveredSales)}; ${taxLabel} neto registrado ${fmt(stats.netVat)}; reembolsos por productos ${fmt(stats.productRefunds)}.`}
           </p>
           <section className="inventory-panel">
             <div className="panel-heading">
               <div>
-                <h2>Descargar libros Excel</h2>
+                <h2>
+                  {isEn ? "Download Excel workbooks" : "Descargar libros Excel"}
+                </h2>
                 <p className="muted">
-                  Archivos .xlsx con filtros de columnas y valores numéricos
-                  editables en Excel o LibreOffice.
+                  {isEn
+                    ? ".xlsx files with column filters and editable numeric values in Excel or LibreOffice."
+                    : "Archivos .xlsx con filtros de columnas y valores numéricos editables en Excel o LibreOffice."}
                 </p>
               </div>
             </div>
             <div className="report-actions">
               <article>
                 <div className="report-copy">
-                  <strong>Informe completo</strong>
+                  <strong>
+                    {isEn ? "Full report" : "Informe completo"}
+                  </strong>
                   <small>
-                    Resumen, pedidos, pagos, reembolsos, devoluciones,
-                    compras, inventario y registros administrativos.
+                    {isEn
+                      ? "Summary, orders, payments, refunds, returns, purchases, inventory, and admin records."
+                      : "Resumen, pedidos, pagos, reembolsos, devoluciones, compras, inventario y registros administrativos."}
                   </small>
                 </div>
                 <button
@@ -1086,15 +1126,22 @@ export default function ReportsModule() {
                   type="button"
                 >
                   <Download size={15} />
-                  Descargar Excel completo
+                  {isEn
+                    ? "Download full Excel"
+                    : "Descargar Excel completo"}
                 </button>
               </article>
               <article>
                 <div className="report-copy">
-                  <strong>Informe contable y de caja</strong>
+                  <strong>
+                    {isEn
+                      ? "Accounting & cash report"
+                      : "Informe contable y de caja"}
+                  </strong>
                   <small>
-                    Pedidos entregados, subtotal/IVA, abonos, reembolsos y
-                    saldos pendientes.
+                    {isEn
+                      ? `Delivered orders, subtotal/${taxLabel}, payments, refunds, and balances.`
+                      : `Pedidos entregados, subtotal/${taxLabel}, abonos, reembolsos y saldos pendientes.`}
                   </small>
                 </div>
                 <button
@@ -1104,15 +1151,22 @@ export default function ReportsModule() {
                   type="button"
                 >
                   <Download size={15} />
-                  Descargar informe contable
+                  {isEn
+                    ? "Download accounting report"
+                    : "Descargar informe contable"}
                 </button>
               </article>
               <article>
                 <div className="report-copy">
-                  <strong>Compras e inventario</strong>
+                  <strong>
+                    {isEn
+                      ? "Purchases & inventory"
+                      : "Compras e inventario"}
+                  </strong>
                   <small>
-                    Movimientos, compras/IVA soportado, saldos actuales y
-                    valoración estimada.
+                    {isEn
+                      ? `Movements, purchases/${taxLabel}, current stock, and estimated valuation.`
+                      : `Movimientos, compras/${taxLabel} soportado, saldos actuales y valoración estimada.`}
                   </small>
                 </div>
                 <button
@@ -1122,15 +1176,22 @@ export default function ReportsModule() {
                   type="button"
                 >
                   <Download size={15} />
-                  Descargar informe de inventario
+                  {isEn
+                    ? "Download inventory report"
+                    : "Descargar informe de inventario"}
                 </button>
               </article>
               <article>
                 <div className="report-copy">
-                  <strong>Informe administrativo</strong>
+                  <strong>
+                    {isEn
+                      ? "Administrative report"
+                      : "Informe administrativo"}
+                  </strong>
                   <small>
-                    Datos de clientes, proveedores, productos, impresoras y
-                    configuración actual.
+                    {isEn
+                      ? "Customers, suppliers, catalog products, printers, and current settings."
+                      : "Datos de clientes, proveedores, productos, impresoras y configuración actual."}
                   </small>
                 </div>
                 <button
@@ -1140,16 +1201,13 @@ export default function ReportsModule() {
                   type="button"
                 >
                   <Download size={15} />
-                  Descargar informe administrativo
+                  {isEn
+                    ? "Download admin report"
+                    : "Descargar informe administrativo"}
                 </button>
               </article>
             </div>
           </section>
-          <p className="message info">
-            Los movimientos de compra anteriores a la captura del importe
-            aparecerán como “No registrado”, no como compra de valor cero. El
-            IVA descontable se refleja solo cuando se registró explícitamente.
-          </p>
         </>
       ) : null}
     </section>

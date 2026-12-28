@@ -514,10 +514,7 @@ export default function SettingsModule({ accessContext = null }) {
             <span className="stat-icon blue">
               <Users size={18} />
             </span>
-            <h2>Equipo y roles</h2>
-            <p className="muted">
-              Administra los usuarios de tu empresa y sus permisos.
-            </p>
+            <h2>{t("settings.teamTitle")}</h2>
           </div>
         </div>
         <div className="settings-form">
@@ -532,16 +529,16 @@ export default function SettingsModule({ accessContext = null }) {
             </p>
           )}
           {membersLoading ? (
-            <p className="muted">Cargando equipo…</p>
+            <p className="muted">{t("common.loading")}</p>
           ) : members.length === 0 ? (
-            <p className="muted">No hay miembros registrados en esta empresa.</p>
+            <p className="muted">{t("settings.noMembers")}</p>
           ) : (
             <div className="table-scroll">
               <table>
                 <thead>
                   <tr>
-                    <th>Usuario</th>
-                    <th>Rol</th>
+                    <th>{t("auth.email")}</th>
+                    <th>{t("settings.inviteRole")}</th>
                     <th />
                   </tr>
                 </thead>
@@ -558,7 +555,7 @@ export default function SettingsModule({ accessContext = null }) {
                           </span>
                         ) : (
                           <select
-                            aria-label={`Rol de ${member.email}`}
+                            aria-label={member.email}
                             disabled={teamBusy}
                             onChange={(event) =>
                               void handleRoleChange(
@@ -568,19 +565,19 @@ export default function SettingsModule({ accessContext = null }) {
                             }
                             value={member.role}
                           >
-                            <option value="admin">Administrador</option>
-                            <option value="member">Operario</option>
+                            <option value="admin">{t("settings.roleAdmin")}</option>
+                            <option value="member">{t("settings.roleMember")}</option>
                           </select>
                         )}
                       </td>
                       <td>
                         {canManageAdmin && member.role !== "owner" && (
                           <button
-                            aria-label={`Remover a ${member.email}`}
+                            aria-label={member.email}
                             className="icon-button danger-icon"
                             disabled={teamBusy}
                             onClick={() => void handleRemoveMember(member)}
-                            title="Remover de la empresa"
+                            title={t("common.delete")}
                             type="button"
                           >
                             <Trash2 size={15} />
@@ -601,24 +598,24 @@ export default function SettingsModule({ accessContext = null }) {
             >
               <div className="field-grid">
                 <label>
-                  Invitar usuario por correo
+                  {t("settings.inviteEmail")}
                   <input
                     maxLength={254}
                     onChange={(event) => setInviteEmail(event.target.value)}
-                    placeholder="operario@taller.com"
+                    placeholder="operator@workshop.com"
                     required
                     type="email"
                     value={inviteEmail}
                   />
                 </label>
                 <label>
-                  Rol inicial
+                  {t("settings.inviteRole")}
                   <select
                     onChange={(event) => setInviteRole(event.target.value)}
                     value={inviteRole}
                   >
-                    <option value="member">Operario</option>
-                    <option value="admin">Administrador</option>
+                    <option value="member">{t("settings.roleMember")}</option>
+                    <option value="admin">{t("settings.roleAdmin")}</option>
                   </select>
                 </label>
               </div>
@@ -628,7 +625,7 @@ export default function SettingsModule({ accessContext = null }) {
                 type="submit"
               >
                 <UserPlus size={15} />
-                {teamBusy ? "Enviando…" : "Invitar al equipo"}
+                {teamBusy ? t("settings.sendingInvite") : t("settings.sendInvite")}
               </button>
             </form>
           )}

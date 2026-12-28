@@ -1,20 +1,25 @@
 import { useCallback, useEffect, useState } from "react";
 import { Pencil, Printer, Plus, Wrench } from "lucide-react";
+import { useI18n } from "../i18n";
 import {
   createPrinter,
   getPrinters,
+  getWorkshopSettings,
   updatePrinter,
   updatePrinterStatus,
 } from "../services/business";
-import { getWorkshopSettings } from "../services/business";
 import { defaultWorkshopSettings, formatCurrency } from "../utils/business";
-const statusLabels = {
-  available: "Disponible",
-  printing: "Imprimiendo",
-  maintenance: "Mantenimiento",
-  inactive: "Inactiva",
-};
+
 export default function PrintersModule() {
+  const { lang } = useI18n();
+  const isEn = lang === "en";
+  const statusLabels = {
+    available: isEn ? "Available" : "Disponible",
+    printing: isEn ? "Printing" : "Imprimiendo",
+    maintenance: isEn ? "Maintenance" : "Mantenimiento",
+    inactive: isEn ? "Inactive" : "Inactiva",
+  };
+
   const [printers, setPrinters] = useState([]);
   const [settings, setSettings] = useState(defaultWorkshopSettings);
   const [loading, setLoading] = useState(true);
@@ -22,6 +27,7 @@ export default function PrintersModule() {
   const [errorMessage, setErrorMessage] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState(null);
+
   const refresh = useCallback(async () => {
     setLoading(true);
     setErrorMessage("");
@@ -36,15 +42,19 @@ export default function PrintersModule() {
       setErrorMessage(
         error instanceof Error
           ? error.message
-          : "No se pudieron cargar las impresoras.",
+          : isEn
+            ? "Could not load printers."
+            : "No se pudieron cargar las impresoras.",
       );
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isEn]);
+
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
   async function handleSubmit(event) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -67,23 +77,21 @@ export default function PrintersModule() {
       setErrorMessage(
         error instanceof Error
           ? error.message
-          : "No se pudo guardar la impresora.",
+          : isEn
+            ? "Could not save printer."
+            : "No se pudo guardar la impresora.",
       );
     } finally {
       setBusy(false);
     }
   }
+
   async function handleStatusChange(id, status) {
     try {
       await updatePrinterStatus(id, status);
       setPrinters((current) =>
         current.map((printer) =>
-          printer.id === id
-            ? {
-                ...printer,
-                status,
-              }
-            : printer,
+          printer.id === id ? { ...printer, status } : printer,
         ),
       );
       setErrorMessage("");
@@ -91,24 +99,33 @@ export default function PrintersModule() {
       setErrorMessage(
         error instanceof Error
           ? error.message
-          : "No se pudo actualizar el estado.",
+          : isEn
+            ? "Could not update status."
+            : "No se pudo actualizar el estado.",
       );
     }
   }
+
   function startEdit(printer) {
     setEditing(printer);
     setShowForm(true);
   }
+
   const fmt = (amount) =>
     formatCurrency(amount, settings.currency_code, settings.locale);
+
   return (
     <section className="module-page">
       <div className="page-heading">
         <div>
-          <p className="eyebrow">EQUIPOS DEL TALLER</p>
-          <h1>Impresoras</h1>
+          <p className="eyebrow">
+            {isEn ? "WORKSHOP EQUIPMENT" : "EQUIPOS DEL TALLER"}
+          </p>
+          <h1>{isEn ? "Printers" : "Impresoras"}</h1>
           <p className="muted">
-            Mantén potencias y desgaste por equipo para cotizar con precisión.
+            {isEn
+              ? "Track power draw and wear cost per printer for accurate quoting."
+              : "Mantén potencias y desgaste por equipo para cotizar con precisión."}
           </p>
         </div>
         <button
@@ -117,9 +134,10 @@ export default function PrintersModule() {
             setEditing(null);
             setShowForm(true);
           }}
+          type="button"
         >
           <Plus size={17} />
-          Agregar impresora
+          {isEn ? "Add printer" : "Agregar impresora"}
         </button>
       </div>
       {errorMessage && (
@@ -130,33 +148,40 @@ export default function PrintersModule() {
       <section className="inventory-panel">
         <div className="panel-heading">
           <div>
-            <h2>Equipos registrados</h2>
+            <h2>{isEn ? "Registered printers" : "Equipos registrados"}</h2>
             <p className="muted">
-              Los valores de potencia y desgaste se utilizan en las
-              estimaciones.
+              {isEn
+                ? "Power and wear rates are used in cost estimates."
+                : "Los valores de potencia y desgaste se utilizan en las estimaciones."}
             </p>
           </div>
         </div>
         {loading ? (
           <div className="empty-state">
             <span className="spinner" />
-            Cargando impresoras…
+            {isEn ? "Loading printers…" : "Cargando impresoras…"}
           </div>
         ) : printers.length === 0 ? (
           <div className="empty-state">
             <Printer size={30} />
-            <strong>Aún no hay impresoras</strong>
-            <span>Registra el modelo y sus parámetros de funcionamiento.</span>
+            <strong>
+              {isEn ? "No printers yet" : "Aún no hay impresoras"}
+            </strong>
+            <span>
+              {isEn
+                ? "Register your printer model and operating parameters."
+                : "Registra el modelo y sus parámetros de funcionamiento."}
+            </span>
           </div>
         ) : (
           <div className="table-scroll">
             <table>
               <thead>
                 <tr>
-                  <th>Impresora</th>
-                  <th>Consumo</th>
-                  <th>Desgaste / hora</th>
-                  <th>Estado</th>
+                  <th>{isEn ? "Printer" : "Impresora"}</th>
+                  <th>{isEn ? "Power" : "Consumo"}</th>
+                  <th>{isEn ? "Wear / hour" : "Desgaste / hora"}</th>
+                  <th>{isEn ? "Status" : "Estado"}</th>
                   <th />
                 </tr>
               </thead>
@@ -171,7 +196,10 @@ export default function PrintersModule() {
                         <span>
                           <strong>{printer.name}</strong>
                           <small>
-                            {printer.model || "Modelo sin especificar"}
+                            {printer.model ||
+                              (isEn
+                                ? "Model not specified"
+                                : "Modelo sin especificar")}
                           </small>
                         </span>
                       </div>
@@ -180,7 +208,7 @@ export default function PrintersModule() {
                     <td>{fmt(printer.wear_per_hour)}</td>
                     <td>
                       <select
-                        aria-label={`Estado de ${printer.name}`}
+                        aria-label={`${isEn ? "Status of" : "Estado de"} ${printer.name}`}
                         className={`status-select ${printer.status}`}
                         onChange={(event) => {
                           void handleStatusChange(
@@ -199,7 +227,7 @@ export default function PrintersModule() {
                     </td>
                     <td>
                       <button
-                        aria-label={`Editar ${printer.name}`}
+                        aria-label={`${isEn ? "Edit" : "Editar"} ${printer.name}`}
                         className="icon-button"
                         onClick={() => startEdit(printer)}
                         type="button"
@@ -233,13 +261,19 @@ export default function PrintersModule() {
           >
             <div className="modal-heading">
               <div>
-                <p className="eyebrow">EQUIPO</p>
+                <p className="eyebrow">{isEn ? "PRINTER" : "EQUIPO"}</p>
                 <h2 id="printer-title">
-                  {editing ? "Editar impresora" : "Agregar impresora"}
+                  {editing
+                    ? isEn
+                      ? "Edit printer"
+                      : "Editar impresora"
+                    : isEn
+                      ? "Add printer"
+                      : "Agregar impresora"}
                 </h2>
               </div>
               <button
-                aria-label="Cerrar"
+                aria-label={isEn ? "Close" : "Cerrar"}
                 className="icon-button"
                 onClick={() => {
                   setShowForm(false);
@@ -258,27 +292,29 @@ export default function PrintersModule() {
             >
               <div className="field-grid">
                 <label>
-                  Nombre
+                  {isEn ? "Name" : "Nombre"}
                   <input
                     autoFocus
                     defaultValue={editing?.name ?? ""}
                     maxLength={120}
                     name="name"
-                    placeholder="Ej. Sparkx i7"
+                    placeholder={isEn ? "e.g. Bambu A1" : "Ej. Sparkx i7"}
                     required
                   />
                 </label>
                 <label>
-                  Modelo
+                  {isEn ? "Model" : "Modelo"}
                   <input
                     defaultValue={editing?.model ?? ""}
                     maxLength={120}
                     name="model"
-                    placeholder="Modelo o variante"
+                    placeholder={
+                      isEn ? "Model or variant" : "Modelo o variante"
+                    }
                   />
                 </label>
                 <label>
-                  Consumo promedio (W)
+                  {isEn ? "Average power (W)" : "Consumo promedio (W)"}
                   <input
                     defaultValue={editing?.power_w ?? 200}
                     min="0"
@@ -289,18 +325,20 @@ export default function PrintersModule() {
                   />
                 </label>
                 <label>
-                  Desgaste por hora ({settings.currency_code})
+                  {isEn
+                    ? `Wear per hour (${settings.currency_code})`
+                    : `Desgaste por hora (${settings.currency_code})`}
                   <input
                     defaultValue={editing?.wear_per_hour ?? 0}
                     min="0"
                     name="wear_per_hour"
                     required
-                    step="1"
+                    step="0.01"
                     type="number"
                   />
                 </label>
                 <label className="span-two">
-                  Notas
+                  {isEn ? "Notes" : "Notas"}
                   <input
                     defaultValue={editing?.notes ?? ""}
                     maxLength={500}
@@ -309,8 +347,10 @@ export default function PrintersModule() {
                 </label>
               </div>
               <p className="message info">
-                <Wrench size={14} /> Se usa el consumo real estimado y costo de
-                desgaste de este equipo al cotizar.
+                <Wrench size={14} />{" "}
+                {isEn
+                  ? "This printer's power draw and wear cost are used when quoting."
+                  : "Se usa el consumo real estimado y costo de desgaste de este equipo al cotizar."}
               </p>
               {errorMessage && (
                 <p className="message error" role="alert">
@@ -327,14 +367,20 @@ export default function PrintersModule() {
                   }}
                   type="button"
                 >
-                  Cancelar
+                  {isEn ? "Cancel" : "Cancelar"}
                 </button>
                 <button
                   className="button primary"
                   disabled={busy}
                   type="submit"
                 >
-                  {busy ? "Guardando…" : "Guardar impresora"}
+                  {busy
+                    ? isEn
+                      ? "Saving…"
+                      : "Guardando…"
+                    : isEn
+                      ? "Save printer"
+                      : "Guardar impresora"}
                 </button>
               </div>
             </form>

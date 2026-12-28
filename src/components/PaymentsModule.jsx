@@ -9,6 +9,7 @@ import {
   Search,
   Wallet,
 } from "lucide-react";
+import { useI18n } from "../i18n";
 import { getWorkOrders, getWorkshopSettings } from "../services/business";
 import {
   getOrderPayments,
@@ -93,6 +94,8 @@ function createCollectionAccountHtml(order, settings, paid, balance) {
 }
 
 export default function PaymentsModule() {
+  const { lang } = useI18n();
+  const isEn = lang === "en";
   const [orders, setOrders] = useState([]);
   const [payments, setPayments] = useState([]);
   const [refunds, setRefunds] = useState([]);
@@ -238,10 +241,14 @@ export default function PaymentsModule() {
     <section className="module-page">
       <div className="page-heading">
         <div>
-          <p className="eyebrow">COBROS Y SALDOS</p>
-          <h1>Pagos</h1>
+          <p className="eyebrow">
+            {isEn ? "COLLECTIONS & BALANCES" : "COBROS Y SALDOS"}
+          </p>
+          <h1>{isEn ? "Payments" : "Pagos"}</h1>
           <p className="muted">
-            Registra pagos y abonos, consulta saldos y genera cuentas de cobro.
+            {isEn
+              ? "Record payments and deposits, check balances, and generate billing statements."
+              : "Registra pagos y abonos, consulta saldos y genera cuentas de cobro."}
           </p>
         </div>
         <div className="heading-actions">
@@ -256,7 +263,7 @@ export default function PaymentsModule() {
             type="button"
           >
             <Plus size={15} />
-            Registrar pago
+            {isEn ? "Record payment" : "Registrar pago"}
           </button>
           <button
             className="button secondary"
@@ -266,7 +273,7 @@ export default function PaymentsModule() {
             }}
             type="button"
           >
-            Actualizar
+            {isEn ? "Refresh" : "Actualizar"}
           </button>
         </div>
       </div>
@@ -280,50 +287,66 @@ export default function PaymentsModule() {
           <span className="stat-icon green">
             <Banknote size={18} />
           </span>
-          <span className="stat-label">Recaudado neto</span>
+          <span className="stat-label">
+            {isEn ? "Net collected" : "Recaudado neto"}
+          </span>
           <strong>{fmt(totalCollected)}</strong>
-          <small>Pagos registrados</small>
+          <small>{isEn ? "Recorded payments" : "Pagos registrados"}</small>
         </article>
         <article className="stat-card">
           <span className="stat-icon blue">
             <Wallet size={18} />
           </span>
-          <span className="stat-label">Saldo pendiente</span>
+          <span className="stat-label">
+            {isEn ? "Pending balance" : "Saldo pendiente"}
+          </span>
           <strong>{fmt(totalOutstanding)}</strong>
-          <small>En pedidos no cancelados</small>
+          <small>
+            {isEn ? "Across active orders" : "En pedidos no cancelados"}
+          </small>
         </article>
         <article className="stat-card">
           <span className="stat-icon purple">
             <Receipt size={18} />
           </span>
-          <span className="stat-label">Pedidos por cobrar</span>
+          <span className="stat-label">
+            {isEn ? "Orders with balance" : "Pedidos por cobrar"}
+          </span>
           <strong>{outstandingOrders.length}</strong>
-          <small>Con saldo pendiente</small>
+          <small>{isEn ? "Unpaid balance" : "Con saldo pendiente"}</small>
         </article>
       </div>
       <section className="inventory-panel">
         <div className="panel-heading orders-toolbar">
           <div>
-            <h2>Pagos por pedido</h2>
+            <h2>{isEn ? "Payments by order" : "Pagos por pedido"}</h2>
             <p className="muted">
-              Se permiten abonos parciales hasta cubrir el valor del pedido.
+              {isEn
+                ? "Partial deposits are supported until the order total is paid."
+                : "Se permiten abonos parciales hasta cubrir el valor del pedido."}
             </p>
           </div>
           <div className="order-filters">
             <select
-              aria-label="Filtrar pedidos por pago"
+              aria-label={isEn ? "Filter orders by payment" : "Filtrar pedidos por pago"}
               onChange={(event) => setPaymentFilter(event.target.value)}
               value={paymentFilter}
             >
-              <option value="pending">Con saldo pendiente</option>
-              <option value="all">Todos los pedidos</option>
+              <option value="pending">
+                {isEn ? "With pending balance" : "Con saldo pendiente"}
+              </option>
+              <option value="all">
+                {isEn ? "All orders" : "Todos los pedidos"}
+              </option>
             </select>
             <label className="search-box">
               <Search size={16} />
               <input
-                aria-label="Buscar pedidos"
+                aria-label={isEn ? "Search orders" : "Buscar pedidos"}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="Buscar pedido o cliente"
+                placeholder={
+                  isEn ? "Search order or customer" : "Buscar pedido o cliente"
+                }
                 value={search}
               />
             </label>
@@ -332,34 +355,33 @@ export default function PaymentsModule() {
         {loading ? (
           <div className="empty-state">
             <span className="spinner" />
-            Cargando pagos…
+            {isEn ? "Loading payments…" : "Cargando pagos…"}
           </div>
         ) : visibleOrders.length === 0 ? (
           <div className="empty-state">
             <Receipt size={30} />
             <strong>
               {paymentFilter === "pending" && outstandingOrders.length === 0
-                ? "No hay saldos pendientes"
-                : "No hay resultados"}
+                ? isEn
+                  ? "No pending balances"
+                  : "No hay saldos pendientes"
+                : isEn
+                  ? "No results"
+                  : "No hay resultados"}
             </strong>
-            <span>
-              {paymentFilter === "pending" && outstandingOrders.length === 0
-                ? "Los pedidos con saldos pendientes aparecerán aquí."
-                : "Prueba otra búsqueda o filtro."}
-            </span>
           </div>
         ) : (
           <div className="table-scroll">
             <table>
               <thead>
                 <tr>
-                  <th>Pedido</th>
-                  <th>Cliente</th>
-                  <th>Precio acordado</th>
-                  <th>Pagado neto</th>
-                  <th>Saldo</th>
-                  <th>Estado</th>
-                  <th>Acciones</th>
+                  <th>{isEn ? "Order" : "Pedido"}</th>
+                  <th>{isEn ? "Customer" : "Cliente"}</th>
+                  <th>{isEn ? "Agreed price" : "Precio acordado"}</th>
+                  <th>{isEn ? "Net paid" : "Pagado neto"}</th>
+                  <th>{isEn ? "Balance" : "Saldo"}</th>
+                  <th>{isEn ? "Status" : "Estado"}</th>
+                  <th>{isEn ? "Actions" : "Acciones"}</th>
                 </tr>
               </thead>
               <tbody>
@@ -373,7 +395,13 @@ export default function PaymentsModule() {
                           <strong>{order.product_name}</strong>
                           <small>
                             {order.quantity}{" "}
-                            {order.quantity === 1 ? "unidad" : "unidades"}
+                            {isEn
+                              ? order.quantity === 1
+                                ? "unit"
+                                : "units"
+                              : order.quantity === 1
+                                ? "unidad"
+                                : "unidades"}
                           </small>
                         </div>
                       </td>
@@ -387,14 +415,20 @@ export default function PaymentsModule() {
                         <span
                           className={`payment-status ${balance <= 0.005 ? "paid" : "pending"}`}
                         >
-                          {balance <= 0.005 ? "Pagado" : "Pendiente"}
+                          {balance <= 0.005
+                            ? isEn
+                              ? "Paid"
+                              : "Pagado"
+                            : isEn
+                              ? "Pending"
+                              : "Pendiente"}
                         </span>
                       </td>
                       <td>
                         <div className="row-actions">
                           {balance > 0.005 && (
                             <button
-                              aria-label={`Registrar abono para ${order.product_name}`}
+                              aria-label={`${isEn ? "Record payment for" : "Registrar abono para"} ${order.product_name}`}
                               className="button secondary payment-action"
                               onClick={() => {
                                 setPaymentError("");
@@ -404,20 +438,20 @@ export default function PaymentsModule() {
                               type="button"
                             >
                               <Plus size={15} />
-                              Abonar
+                              {isEn ? "Add payment" : "Abonar"}
                             </button>
                           )}
                           <button
-                            aria-label={`Generar cuenta de cobro para ${order.product_name}`}
+                            aria-label={`${isEn ? "Statement for" : "Cuenta de cobro para"} ${order.product_name}`}
                             className="button secondary payment-action"
                             onClick={() => printCollectionAccount(order)}
                             type="button"
                           >
                             <FileText size={14} />
-                            Cuenta de cobro
+                            {isEn ? "Statement" : "Cuenta de cobro"}
                           </button>
                           <button
-                            aria-label={`Ver pagos de ${order.product_name}`}
+                            aria-label={`${isEn ? "Payment history for" : "Ver pagos de"} ${order.product_name}`}
                             className="icon-button"
                             onClick={() => setHistoryOrder(order)}
                             type="button"

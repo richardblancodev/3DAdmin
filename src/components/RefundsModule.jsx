@@ -1,21 +1,28 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Banknote, CircleDollarSign, RotateCcw, Search } from "lucide-react";
+import { useI18n } from "../i18n";
 import { getWorkOrders, getWorkshopSettings } from "../services/business";
 import {
   getOrderPayments,
   getOrderRefunds,
   recordOrderRefund,
 } from "../services/payments";
-import { defaultWorkshopSettings, formatCurrency } from "../utils/business";
-
-const refundMethodLabels = {
-  cash: "Efectivo",
-  transfer: "Transferencia",
-  card: "Tarjeta",
-  other: "Otro",
-};
+import {
+  defaultWorkshopSettings,
+  formatCurrency,
+  getCurrencyLocale,
+} from "../utils/business";
 
 export default function RefundsModule() {
+  const { lang } = useI18n();
+  const isEn = lang === "en";
+  const refundMethodLabels = {
+    cash: isEn ? "Cash" : "Efectivo",
+    transfer: isEn ? "Bank transfer" : "Transferencia",
+    card: isEn ? "Card" : "Tarjeta",
+    other: isEn ? "Other" : "Otro",
+  };
+
   const [orders, setOrders] = useState([]);
   const [payments, setPayments] = useState([]);
   const [refunds, setRefunds] = useState([]);
@@ -46,12 +53,14 @@ export default function RefundsModule() {
       setErrorMessage(
         error instanceof Error
           ? error.message
-          : "No se pudieron cargar las devoluciones.",
+          : isEn
+            ? "Could not load refunds."
+            : "No se pudieron cargar las devoluciones.",
       );
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isEn]);
 
   useEffect(() => {
     void refresh();
@@ -75,7 +84,8 @@ export default function RefundsModule() {
     return (
       order?.status !== "cancelled" &&
       order?.status !== "delivered" &&
-      Number(payment.amount ?? 0) - (refundedByPayment.get(payment.id) ?? 0) > 0.005
+      Number(payment.amount ?? 0) - (refundedByPayment.get(payment.id) ?? 0) >
+        0.005
     );
   });
   const visiblePayments = refundablePayments.filter((payment) => {
@@ -90,6 +100,7 @@ export default function RefundsModule() {
   );
   const fmt = (amount) =>
     formatCurrency(amount, settings.currency_code, settings.locale);
+  const dateLocale = getCurrencyLocale(settings.currency_code, settings.locale);
 
   async function handleRefund(event) {
     event.preventDefault();
@@ -100,7 +111,9 @@ export default function RefundsModule() {
       selectedPayment.amount - (refundedByPayment.get(selectedPayment.id) ?? 0);
     if (!Number.isFinite(amount) || amount <= 0 || amount > available + 0.004) {
       setFormError(
-        "El importe debe ser mayor que cero y no superar el saldo disponible del pago.",
+        isEn
+          ? "Amount must be greater than zero and cannot exceed the available payment balance."
+          : "El importe debe ser mayor que cero y no superar el saldo disponible del pago.",
       );
       return;
     }
@@ -119,7 +132,9 @@ export default function RefundsModule() {
       setFormError(
         error instanceof Error
           ? error.message
-          : "No se pudo registrar la devolución.",
+          : isEn
+            ? "Could not record refund."
+            : "No se pudo registrar la devolución.",
       );
     } finally {
       setBusy(false);
@@ -130,11 +145,14 @@ export default function RefundsModule() {
     <section className="module-page">
       <div className="page-heading">
         <div>
-          <p className="eyebrow">AJUSTES DE COBRO</p>
-          <h1>Devoluciones</h1>
+          <p className="eyebrow">
+            {isEn ? "PAYMENT ADJUSTMENTS" : "AJUSTES DE COBRO"}
+          </p>
+          <h1>{isEn ? "Refunds" : "Devoluciones"}</h1>
           <p className="muted">
-            Registra reembolsos manuales sin borrar el historial original del
-            pago.
+            {isEn
+              ? "Record manual refunds without deleting the original payment history."
+              : "Registra reembolsos manuales sin borrar el historial original del pago."}
           </p>
         </div>
         <button
@@ -143,7 +161,7 @@ export default function RefundsModule() {
           onClick={() => void refresh()}
           type="button"
         >
-          Actualizar
+          {isEn ? "Refresh" : "Actualizar"}
         </button>
       </div>
       {errorMessage && (
@@ -152,43 +170,60 @@ export default function RefundsModule() {
         </p>
       )}
       <p className="message info">
-        Confirma el reembolso fuera de la aplicación y regístralo aquí. Para
-        cancelar un pedido, devuelve todos sus abonos y luego confirma la
-        cancelación en Pedidos. Los pedidos entregados requieren un flujo de
-        devolución de producto distinto.
+        {isEn
+          ? "Confirm the refund outside the app and record it here. Delivered orders use the Product Returns module."
+          : "Confirma el reembolso fuera de la aplicación y regístralo aquí. Los pedidos entregados usan el módulo de Devoluciones de producto."}
       </p>
       <div className="stats-grid">
         <article className="stat-card">
           <span className="stat-icon purple">
             <RotateCcw size={18} />
           </span>
-          <span className="stat-label">Total devuelto</span>
+          <span className="stat-label">
+            {isEn ? "Total refunded" : "Total devuelto"}
+          </span>
           <strong>{fmt(totalRefunded)}</strong>
-          <small>{refunds.length} devoluciones registradas</small>
+          <small>
+            {refunds.length} {isEn ? "refunds recorded" : "devoluciones registradas"}
+          </small>
         </article>
         <article className="stat-card">
           <span className="stat-icon blue">
             <Banknote size={18} />
           </span>
-          <span className="stat-label">Pagos con saldo reembolsable</span>
+          <span className="stat-label">
+            {isEn ? "Refundable payments" : "Pagos con saldo reembolsable"}
+          </span>
           <strong>{refundablePayments.length}</strong>
-          <small>Se puede devolver una parte o el total</small>
+          <small>
+            {isEn
+              ? "Partial or full refund available"
+              : "Se puede devolver una parte o el total"}
+          </small>
         </article>
       </div>
       <section className="inventory-panel">
         <div className="panel-heading orders-toolbar">
           <div>
-            <h2>Pagos disponibles para devolver</h2>
+            <h2>
+              {isEn
+                ? "Payments available to refund"
+                : "Pagos disponibles para devolver"}
+            </h2>
             <p className="muted">
-              Cada devolución queda asociada al abono y al pedido originales.
+              {isEn
+                ? "Each refund remains linked to the original payment and order."
+                : "Cada devolución queda asociada al abono y al pedido originales."}
             </p>
           </div>
           <label className="search-box">
             <Search size={16} />
             <input
-              aria-label="Buscar pagos para devolver"
+              aria-label={isEn ? "Search payments" : "Buscar pagos"}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Buscar pedido o cliente"
+              placeholder={
+                isEn ? "Search order or customer" : "Buscar pedido o cliente"
+              }
               value={search}
             />
           </label>
@@ -196,33 +231,32 @@ export default function RefundsModule() {
         {loading ? (
           <div className="empty-state">
             <span className="spinner" />
-            Cargando pagos…
+            {isEn ? "Loading payments…" : "Cargando pagos…"}
           </div>
         ) : visiblePayments.length === 0 ? (
           <div className="empty-state">
             <CircleDollarSign size={30} />
             <strong>
               {refundablePayments.length === 0
-                ? "No hay pagos para devolver"
-                : "No hay resultados"}
+                ? isEn
+                  ? "No payments to refund"
+                  : "No hay pagos para devolver"
+                : isEn
+                  ? "No results"
+                  : "No hay resultados"}
             </strong>
-            <span>
-              {refundablePayments.length === 0
-                ? "Los pagos con saldo disponible aparecerán aquí."
-                : "Prueba otra búsqueda."}
-            </span>
           </div>
         ) : (
           <div className="table-scroll">
             <table>
               <thead>
                 <tr>
-                  <th>Pedido</th>
-                  <th>Cliente</th>
-                  <th>Fecha del pago</th>
-                  <th>Abono</th>
-                  <th>Ya devuelto</th>
-                  <th>Disponible</th>
+                  <th>{isEn ? "Order" : "Pedido"}</th>
+                  <th>{isEn ? "Customer" : "Cliente"}</th>
+                  <th>{isEn ? "Payment date" : "Fecha del pago"}</th>
+                  <th>{isEn ? "Payment" : "Abono"}</th>
+                  <th>{isEn ? "Refunded" : "Ya devuelto"}</th>
+                  <th>{isEn ? "Available" : "Disponible"}</th>
                   <th />
                 </tr>
               </thead>
@@ -233,12 +267,14 @@ export default function RefundsModule() {
                   return (
                     <tr key={payment.id}>
                       <td>
-                        <strong>{order?.product_name ?? "Pedido"}</strong>
+                        <strong>
+                          {order?.product_name ?? (isEn ? "Order" : "Pedido")}
+                        </strong>
                       </td>
                       <td>{order?.customer_name ?? "—"}</td>
                       <td>
                         {new Date(payment.created_at).toLocaleDateString(
-                          "es-CO",
+                          dateLocale,
                         )}
                       </td>
                       <td>{fmt(payment.amount)}</td>
@@ -256,7 +292,7 @@ export default function RefundsModule() {
                           type="button"
                         >
                           <RotateCcw size={15} />
-                          Devolver
+                          {isEn ? "Refund" : "Devolver"}
                         </button>
                       </td>
                     </tr>
@@ -270,37 +306,39 @@ export default function RefundsModule() {
       <section className="inventory-panel">
         <div className="panel-heading">
           <div>
-            <h2>Historial de devoluciones</h2>
+            <h2>
+              {isEn ? "Refund history" : "Historial de devoluciones"}
+            </h2>
             <p className="muted">
-              Las devoluciones quedan registradas y no se pueden borrar desde la
-              aplicación.
+              {isEn
+                ? "Refunds are immutable audit records."
+                : "Las devoluciones quedan registradas y no se pueden borrar desde la aplicación."}
             </p>
           </div>
         </div>
         {loading ? (
           <div className="empty-state">
             <span className="spinner" />
-            Cargando historial…
+            {isEn ? "Loading history…" : "Cargando historial…"}
           </div>
         ) : refunds.length === 0 ? (
           <div className="empty-state">
             <RotateCcw size={28} />
-            <strong>Aún no hay devoluciones</strong>
-            <span>
-              Los movimientos aparecerán aquí después de registrarlos.
-            </span>
+            <strong>
+              {isEn ? "No refunds yet" : "Aún no hay devoluciones"}
+            </strong>
           </div>
         ) : (
           <div className="table-scroll">
             <table>
               <thead>
                 <tr>
-                  <th>Fecha</th>
-                  <th>Pedido</th>
-                  <th>Cliente</th>
-                  <th>Método</th>
-                  <th>Nota</th>
-                  <th>Importe</th>
+                  <th>{isEn ? "Date" : "Fecha"}</th>
+                  <th>{isEn ? "Order" : "Pedido"}</th>
+                  <th>{isEn ? "Customer" : "Cliente"}</th>
+                  <th>{isEn ? "Method" : "Método"}</th>
+                  <th>{isEn ? "Note" : "Nota"}</th>
+                  <th>{isEn ? "Amount" : "Importe"}</th>
                 </tr>
               </thead>
               <tbody>
@@ -309,9 +347,11 @@ export default function RefundsModule() {
                   return (
                     <tr key={refund.id}>
                       <td>
-                        {new Date(refund.created_at).toLocaleString("es-CO")}
+                        {new Date(refund.created_at).toLocaleString(dateLocale)}
                       </td>
-                      <td>{order?.product_name ?? "Pedido"}</td>
+                      <td>
+                        {order?.product_name ?? (isEn ? "Order" : "Pedido")}
+                      </td>
                       <td>{order?.customer_name ?? "—"}</td>
                       <td>{refundMethodLabels[refund.refund_method]}</td>
                       <td>{refund.notes || "—"}</td>
@@ -343,8 +383,12 @@ export default function RefundsModule() {
           >
             <div className="modal-heading">
               <div>
-                <p className="eyebrow">REGISTRO DE DEVOLUCIÓN</p>
-                <h2 id="refund-title">Devolver un pago</h2>
+                <p className="eyebrow">
+                  {isEn ? "RECORD REFUND" : "REGISTRO DE DEVOLUCIÓN"}
+                </p>
+                <h2 id="refund-title">
+                  {isEn ? "Refund a payment" : "Devolver un pago"}
+                </h2>
                 <p className="muted">
                   {ordersById.get(selectedPayment.order_id)?.product_name} ·{" "}
                   {ordersById.get(selectedPayment.order_id)?.customer_name}
@@ -356,7 +400,7 @@ export default function RefundsModule() {
               onSubmit={(event) => void handleRefund(event)}
             >
               <p className="message info">
-                Saldo disponible:{" "}
+                {isEn ? "Available balance:" : "Saldo disponible:"}{" "}
                 <strong>
                   {fmt(
                     selectedPayment.amount -
@@ -370,7 +414,7 @@ export default function RefundsModule() {
                 </p>
               )}
               <label>
-                Importe a devolver
+                {isEn ? "Refund amount" : "Importe a devolver"}
                 <input
                   autoFocus
                   max={
@@ -385,20 +429,24 @@ export default function RefundsModule() {
                 />
               </label>
               <label>
-                Método de devolución
+                {isEn ? "Refund method" : "Método de devolución"}
                 <select defaultValue="transfer" name="refund_method">
-                  <option value="cash">Efectivo</option>
-                  <option value="transfer">Transferencia</option>
-                  <option value="card">Tarjeta</option>
-                  <option value="other">Otro</option>
+                  <option value="cash">{refundMethodLabels.cash}</option>
+                  <option value="transfer">
+                    {refundMethodLabels.transfer}
+                  </option>
+                  <option value="card">{refundMethodLabels.card}</option>
+                  <option value="other">{refundMethodLabels.other}</option>
                 </select>
               </label>
               <label>
-                Nota (opcional)
+                {isEn ? "Note (optional)" : "Nota (opcional)"}
                 <input
                   maxLength={500}
                   name="notes"
-                  placeholder="Referencia o motivo"
+                  placeholder={
+                    isEn ? "Reference or reason" : "Referencia o motivo"
+                  }
                 />
               </label>
               <div className="form-actions">
@@ -408,14 +456,20 @@ export default function RefundsModule() {
                   onClick={() => setSelectedPayment(null)}
                   type="button"
                 >
-                  Cancelar
+                  {isEn ? "Cancel" : "Cancelar"}
                 </button>
                 <button
                   className="button primary"
                   disabled={busy}
                   type="submit"
                 >
-                  {busy ? "Guardando…" : "Registrar devolución"}
+                  {busy
+                    ? isEn
+                      ? "Saving…"
+                      : "Guardando…"
+                    : isEn
+                      ? "Record refund"
+                      : "Registrar devolución"}
                 </button>
               </div>
             </form>

@@ -8,6 +8,7 @@ import {
   Search,
   Wrench,
 } from "lucide-react";
+import { useI18n } from "../i18n";
 import FilamentForm from "./FilamentForm";
 import FilamentTable from "./FilamentTable";
 import { getWorkshopSettings } from "../services/business";
@@ -26,6 +27,8 @@ export default function InventoryModule({
   loadingRolls,
   onRollsChanged,
 }) {
+  const { lang, t } = useI18n();
+  const isEn = lang === "en";
   const [tab, setTab] = useState("filament");
   const [hardware, setHardware] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
@@ -249,7 +252,13 @@ export default function InventoryModule({
     hardware: "Hardware y accesorios",
     movements: "Movimientos",
   };
-  const fmt = (amount) => formatCurrency(amount, settings.currency_code);
+  const fmt = (amount) =>
+    formatCurrency(amount, settings.currency_code, settings.locale);
+  const tabDisplayLabels = {
+    filament: t("inventory.tabFilaments"),
+    hardware: t("inventory.tabHardware"),
+    movements: isEn ? "Movements" : "Movimientos",
+  };
   async function handleToggleArchiveRoll(roll) {
     setErrorMessage("");
     try {
@@ -277,36 +286,37 @@ export default function InventoryModule({
     <section className="module-page">
       <div className="page-heading">
         <div>
-          <p className="eyebrow">CONTROL DE INSUMOS</p>
-          <h1>Inventario</h1>
-          <p className="muted">
-            Controla materiales, equipos y movimientos de stock.
-          </p>
+          <p className="eyebrow">{t("inventory.eyebrow")}</p>
+          <h1>{t("inventory.title")}</h1>
+          <p className="muted">{t("inventory.subtitle")}</p>
         </div>
         <div className="heading-actions">
           <button
             className="button secondary"
             onClick={() => setShowMovementForm(true)}
+            type="button"
           >
             <RotateCcw size={16} />
-            Registrar movimiento
+            {isEn ? "Record movement" : "Registrar movimiento"}
           </button>
           {tab === "filament" && (
             <button
               className="button primary"
               onClick={() => setShowFilamentForm(true)}
+              type="button"
             >
               <Plus size={17} />
-              Agregar bobina
+              {t("inventory.addRoll")}
             </button>
           )}
           {tab === "hardware" && (
             <button
               className="button primary"
               onClick={() => setShowHardwareForm(true)}
+              type="button"
             >
               <Plus size={17} />
-              Agregar artículo
+              {t("inventory.addHardware")}
             </button>
           )}
         </div>
@@ -314,7 +324,7 @@ export default function InventoryModule({
       <div
         className="inventory-tabs"
         role="tablist"
-        aria-label="Secciones de inventario"
+        aria-label={t("inventory.title")}
       >
         {Object.keys(tabLabels).map((item) => (
           <button
@@ -325,7 +335,7 @@ export default function InventoryModule({
             role="tab"
             type="button"
           >
-            {tabLabels[item]}
+            {tabDisplayLabels[item] ?? tabLabels[item]}
           </button>
         ))}
       </div>
@@ -368,6 +378,7 @@ export default function InventoryModule({
             loading={loadingRolls}
             onEdit={setEditingRoll}
             onToggleArchive={handleToggleArchiveRoll}
+            locale={settings.locale}
             rolls={filteredRolls}
             supplierNames={supplierNames}
           />

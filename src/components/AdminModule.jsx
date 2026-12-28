@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { Building2, UserPlus } from "lucide-react";
+import { useI18n } from "../i18n";
 import { supabase } from "../lib/supabase";
 
 function requireSupabase() {
-  if (!supabase) throw new Error("Supabase no está configurado.");
+  if (!supabase) throw new Error("Supabase is not configured.");
   return supabase;
 }
 
@@ -11,6 +12,8 @@ export default function AdminModule({
   activeCompanyId,
   onCompanyChanged,
 }) {
+  const { lang } = useI18n();
+  const isEn = lang === "en";
   const [companies, setCompanies] = useState([]);
   const [email, setEmail] = useState("");
   const [selectedCompanyId, setSelectedCompanyId] = useState("");
@@ -43,12 +46,14 @@ export default function AdminModule({
       setErrorMessage(
         error instanceof Error
           ? error.message
-          : "No se pudieron cargar las empresas.",
+          : isEn
+            ? "Could not load workspaces."
+            : "No se pudieron cargar las empresas.",
       );
     } finally {
       setLoading(false);
     }
-  }, [activeCompanyId]);
+  }, [activeCompanyId, isEn]);
 
   useEffect(() => {
     void loadCompanies();
@@ -66,12 +71,14 @@ export default function AdminModule({
       });
       if (error) throw error;
       await onCompanyChanged();
-      setNotice("Empresa activa actualizada.");
+      setNotice(isEn ? "Active workspace updated." : "Empresa activa actualizada.");
     } catch (error) {
       setErrorMessage(
         error instanceof Error
           ? error.message
-          : "No se pudo cambiar la empresa activa.",
+          : isEn
+            ? "Could not switch active workspace."
+            : "No se pudo cambiar la empresa activa.",
       );
     }
   }
@@ -94,15 +101,20 @@ export default function AdminModule({
       if (error) {
         let detail = data?.error ?? error.message;
         if (error.context instanceof Response) {
-          const responseBody = await error.context
-            .json()
-            .catch(() => null);
+          const responseBody = await error.context.json().catch(() => null);
           detail = responseBody?.error ?? detail;
         }
-        throw new Error(detail || "No se pudo enviar la invitación.");
+        throw new Error(
+          detail ||
+            (isEn
+              ? "Could not send invitation."
+              : "No se pudo enviar la invitación."),
+        );
       }
       if (data?.error) throw new Error(data.error);
-      setNotice(data?.message ?? "Invitación enviada.");
+      setNotice(
+        data?.message ?? (isEn ? "Invitation sent." : "Invitación enviada."),
+      );
       setEmail("");
       setNewCompanyName("");
       setCreateCompany(false);
@@ -110,9 +122,7 @@ export default function AdminModule({
       if (data?.company_id && !activeCompanyId) {
         const { error: selectionError } = await requireSupabase().rpc(
           "set_active_company",
-          {
-            p_company_id: data.company_id,
-          },
+          { p_company_id: data.company_id },
         );
         if (selectionError) throw selectionError;
         const context = await onCompanyChanged();
@@ -120,14 +130,12 @@ export default function AdminModule({
       }
     } catch (error) {
       const message =
-        error instanceof Error ? error.message : "No se pudo crear el usuario.";
-      setErrorMessage(
-        message.includes("Requested function was not found")
-          ? "Supabase no encuentra la función admin-provision-user (HTTP 404). Debes desplegarla con Supabase CLI desde la carpeta del proyecto antes de invitar usuarios."
-          : message.includes("Failed to send a request to the Edge Function")
-            ? `El navegador no pudo conectar con la función de Supabase desde ${window.location.origin}. En Supabase configura APP_ORIGIN con ese origen (dominio y protocolo, sin ruta), confirma que la función admin-provision-user esté desplegada y vuelve a intentar. Para desarrollo local se permiten localhost:5173 y 127.0.0.1:5173.`
-          : message,
-      );
+        error instanceof Error
+          ? error.message
+          : isEn
+            ? "Could not create user."
+            : "No se pudo crear el usuario.";
+      setErrorMessage(message);
     } finally {
       setBusy(false);
     }
@@ -137,11 +145,14 @@ export default function AdminModule({
     <section className="module-page">
       <div className="page-heading">
         <div>
-          <p className="eyebrow">ADMINISTRACIÓN GLOBAL</p>
-          <h1>Empresas y usuarios</h1>
+          <p className="eyebrow">
+            {isEn ? "GLOBAL ADMINISTRATION" : "ADMINISTRACIÓN GLOBAL"}
+          </p>
+          <h1>{isEn ? "Companies & users" : "Empresas y usuarios"}</h1>
           <p className="muted">
-            Invita usuarios a una empresa y cambia el espacio de trabajo. El
-            acceso a los datos se aplica también en Supabase mediante RLS.
+            {isEn
+              ? "Invite users to a workspace and switch active company. Data isolation is enforced in Supabase via RLS."
+              : "Invita usuarios a una empresa y cambia el espacio de trabajo. El acceso a los datos se aplica también en Supabase mediante RLS."}
           </p>
         </div>
         <button
@@ -150,7 +161,7 @@ export default function AdminModule({
           onClick={() => void loadCompanies()}
           type="button"
         >
-          Actualizar
+          {isEn ? "Refresh" : "Actualizar"}
         </button>
       </div>
 
@@ -169,26 +180,31 @@ export default function AdminModule({
         <div className="panel-heading">
           <div>
             <h2>
-              <Building2 size={18} /> Espacio de trabajo activo
+              <Building2 size={18} />{" "}
+              {isEn ? "Active workspace" : "Espacio de trabajo activo"}
             </h2>
             <p className="muted">
-              Como administrador global puedes revisar una empresa a la vez.
-              Las demás cuentas solo pueden seleccionar empresas a las que
-              pertenecen.
+              {isEn
+                ? "As global admin you can inspect one company at a time."
+                : "Como administrador global puedes revisar una empresa a la vez."}
             </p>
           </div>
         </div>
         {loading ? (
-          <p className="muted">Cargando empresas…</p>
+          <p className="muted">
+            {isEn ? "Loading companies…" : "Cargando empresas…"}
+          </p>
         ) : companies.length ? (
           <label>
-            Empresa
+            {isEn ? "Company" : "Empresa"}
             <select
               onChange={(event) => void handleCompanyChange(event)}
               value={selectedCompanyId}
             >
               <option disabled value="">
-                Selecciona una empresa para activar
+                {isEn
+                  ? "Select a company to activate"
+                  : "Selecciona una empresa para activar"}
               </option>
               {companies.map((company) => (
                 <option key={company.id} value={company.id}>
@@ -199,8 +215,9 @@ export default function AdminModule({
           </label>
         ) : (
           <p className="message info">
-            Aún no hay empresas. Puedes crear la primera al invitar a su primer
-            usuario.
+            {isEn
+              ? "No companies yet. Create the first one when inviting its first user."
+              : "Aún no hay empresas. Puedes crear la primera al invitar a su primer usuario."}
           </p>
         )}
         {!!companies.length && (
@@ -209,7 +226,7 @@ export default function AdminModule({
               <li key={company.id}>
                 <span>{company.name}</span>
                 {company.id === activeCompanyId && (
-                  <strong>Activa</strong>
+                  <strong>{isEn ? "Active" : "Activa"}</strong>
                 )}
               </li>
             ))}
@@ -221,17 +238,19 @@ export default function AdminModule({
         <div className="panel-heading">
           <div>
             <h2>
-              <UserPlus size={18} /> Invitar usuario
+              <UserPlus size={18} />{" "}
+              {isEn ? "Invite user" : "Invitar usuario"}
             </h2>
             <p className="muted">
-              Se enviará un correo para que el usuario establezca su contraseña.
-              La invitación le dará acceso únicamente a la empresa seleccionada.
+              {isEn
+                ? "An email will be sent so the user can set a password and access the selected company."
+                : "Se enviará un correo para que el usuario establezca su contraseña y acceda a la empresa seleccionada."}
             </p>
           </div>
         </div>
         <form className="form-stack" onSubmit={handleInvite}>
           <label>
-            Correo electrónico del usuario
+            {isEn ? "User email" : "Correo electrónico del usuario"}
             <input
               autoComplete="email"
               maxLength={254}
@@ -247,11 +266,13 @@ export default function AdminModule({
               onChange={(event) => setCreateCompany(event.target.checked)}
               type="checkbox"
             />
-            Crear una empresa nueva para este usuario
+            {isEn
+              ? "Create a new company for this user"
+              : "Crear una empresa nueva para este usuario"}
           </label>
           {createCompany ? (
             <label>
-              Nombre de la empresa
+              {isEn ? "Company name" : "Nombre de la empresa"}
               <input
                 maxLength={160}
                 minLength={2}
@@ -262,14 +283,14 @@ export default function AdminModule({
             </label>
           ) : (
             <label>
-              Empresa a la que pertenecerá
+              {isEn ? "Target company" : "Empresa a la que pertenecerá"}
               <select
                 onChange={(event) => setSelectedCompanyId(event.target.value)}
                 required
                 value={selectedCompanyId}
               >
                 <option disabled value="">
-                  Selecciona una empresa
+                  {isEn ? "Select a company" : "Selecciona una empresa"}
                 </option>
                 {companies.map((company) => (
                   <option key={company.id} value={company.id}>
@@ -284,15 +305,16 @@ export default function AdminModule({
             disabled={busy || loading || (!createCompany && !companies.length)}
             type="submit"
           >
-            {busy ? "Enviando invitación…" : "Crear usuario y enviar invitación"}
+            {busy
+              ? isEn
+                ? "Sending invitation…"
+                : "Enviando invitación…"
+              : isEn
+                ? "Create user & send invitation"
+                : "Crear usuario y enviar invitación"}
           </button>
         </form>
       </section>
-      <p className="message info">
-        La primera cuenta administradora global se habilita una sola vez desde
-        Supabase SQL Editor. No existe un registro público ni una opción para
-        que los usuarios se asignen permisos a sí mismos.
-      </p>
     </section>
   );
 }

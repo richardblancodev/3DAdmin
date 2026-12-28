@@ -151,7 +151,7 @@ export default function OrdersModule({
   initialDraft = null,
   onDraftConsumed = null,
 }) {
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
   const [customers, setCustomers] = useState([]);
   const [orders, setOrders] = useState([]);
   const [products, setProducts] = useState([]);
@@ -932,12 +932,9 @@ export default function OrdersModule({
     <section className="module-page">
       <div className="page-heading">
         <div>
-          <p className="eyebrow">CLIENTES Y PRODUCCIÓN</p>
-          <h1>Pedidos</h1>
-          <p className="muted">
-            Registra ventas con múltiples bobinas e insumos del inventario,
-            ajusta precios y sigue cada pedido hasta su entrega.
-          </p>
+          <p className="eyebrow">{t("orders.eyebrow")}</p>
+          <h1>{t("orders.title")}</h1>
+          <p className="muted">{t("orders.subtitle")}</p>
         </div>
         <div className="heading-actions">
           <button
@@ -949,7 +946,7 @@ export default function OrdersModule({
             type="button"
           >
             <UserRound size={16} />
-            Nuevo cliente
+            {lang === "en" ? "New customer" : "Nuevo cliente"}
           </button>
           <button
             className="button primary"
@@ -957,7 +954,7 @@ export default function OrdersModule({
             type="button"
           >
             <Plus size={17} />
-            Crear pedido
+            {t("orders.newOrder")}
           </button>
         </div>
       </div>
@@ -972,7 +969,7 @@ export default function OrdersModule({
         {totals.map(({ status, count }) => (
           <article className="order-stat" key={status}>
             <span className={`status-dot ${status}`} />
-            <span>{statusLabels[status]}</span>
+            <span>{t(`statuses.${status}`) || statusLabels[status]}</span>
             <strong>{count}</strong>
           </article>
         ))}
@@ -981,11 +978,7 @@ export default function OrdersModule({
       <section className="inventory-panel orders-panel">
         <div className="panel-heading orders-toolbar">
           <div>
-            <h2>Seguimiento de producción</h2>
-            <p className="muted">
-              Actualiza el estado de cada trabajo según avanza el taller. Los
-              pedidos pendientes se pueden editar.
-            </p>
+            <h2>{t("orders.title")}</h2>
           </div>
           <div className="order-filters">
               <label className="search-box">
@@ -1037,11 +1030,11 @@ export default function OrdersModule({
             <table className="orders-table">
               <thead>
                 <tr>
-                  <th>Producto / pedido</th>
-                  <th>Cliente</th>
-                  <th>Entrega</th>
-                  <th>Total acordado</th>
-                  <th>Producción</th>
+                  <th>{t("orders.productName")}</th>
+                  <th>{t("orders.customer")}</th>
+                  <th>{t("orders.dueDate")}</th>
+                  <th>{t("priceOverride.finalTotalLabel")}</th>
+                  <th>{t("common.status")}</th>
                   <th />
                 </tr>
               </thead>

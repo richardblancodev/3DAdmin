@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { Pencil, Plus, Trash2, UserRound } from "lucide-react";
+import { useI18n } from "../i18n";
 import {
   createCustomer,
   deleteCustomer,
   getCustomers,
   updateCustomer,
 } from "../services/business";
+
 const emptyForm = {
   name: "",
   email: "",
@@ -14,14 +16,16 @@ const emptyForm = {
   privacyConsentMethod: "written",
 };
 
-const consentMethodLabels = {
-  written: "Escrita",
-  verbal: "Verbal",
-  digital: "Digital",
-  other: "Otro medio",
-};
-
 export default function CustomersModule() {
+  const { lang } = useI18n();
+  const isEn = lang === "en";
+  const consentMethodLabels = {
+    written: isEn ? "Written" : "Escrita",
+    verbal: "Verbal",
+    digital: "Digital",
+    other: isEn ? "Other" : "Otro medio",
+  };
+
   const [customers, setCustomers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -29,6 +33,7 @@ export default function CustomersModule() {
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(emptyForm);
+
   const refresh = useCallback(async () => {
     setLoading(true);
     setErrorMessage("");
@@ -38,20 +43,25 @@ export default function CustomersModule() {
       setErrorMessage(
         error instanceof Error
           ? error.message
-          : "No se pudieron cargar los clientes.",
+          : isEn
+            ? "Could not load customers."
+            : "No se pudieron cargar los clientes.",
       );
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isEn]);
+
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
   function startCreate() {
     setEditing(null);
     setForm(emptyForm);
     setShowForm(true);
   }
+
   function startEdit(customer) {
     setEditing(customer);
     setForm({
@@ -63,6 +73,7 @@ export default function CustomersModule() {
     });
     setShowForm(true);
   }
+
   async function handleSubmit(event) {
     event.preventDefault();
     setBusy(true);
@@ -70,7 +81,9 @@ export default function CustomersModule() {
     try {
       if (!form.privacyConsent) {
         setErrorMessage(
-          "Para guardar los datos en el directorio debes confirmar que el cliente autorizó su tratamiento.",
+          isEn
+            ? "Please confirm that the customer authorized saving their contact details."
+            : "Para guardar los datos en el directorio debes confirmar que el cliente autorizó su tratamiento.",
         );
         return;
       }
@@ -87,14 +100,24 @@ export default function CustomersModule() {
       setErrorMessage(
         error instanceof Error
           ? error.message
-          : "No se pudo guardar el cliente.",
+          : isEn
+            ? "Could not save customer."
+            : "No se pudo guardar el cliente.",
       );
     } finally {
       setBusy(false);
     }
   }
+
   async function handleDelete(customer) {
-    if (!window.confirm(`¿Eliminar al cliente "${customer.name}"?`)) return;
+    if (
+      !window.confirm(
+        isEn
+          ? `Delete customer "${customer.name}"?`
+          : `¿Eliminar al cliente "${customer.name}"?`,
+      )
+    )
+      return;
     setErrorMessage("");
     try {
       await deleteCustomer(customer.id);
@@ -105,21 +128,30 @@ export default function CustomersModule() {
       setErrorMessage(
         error instanceof Error
           ? error.message
-          : "No se pudo eliminar el cliente.",
+          : isEn
+            ? "Could not delete customer."
+            : "No se pudo eliminar el cliente.",
       );
     }
   }
+
   return (
     <section className="module-page">
       <div className="page-heading">
         <div>
-          <p className="eyebrow">RELACIONES COMERCIALES</p>
-          <h1>Clientes</h1>
-          <p className="muted">Administra contactos asociados a pedidos.</p>
+          <p className="eyebrow">
+            {isEn ? "BUSINESS RELATIONSHIPS" : "RELACIONES COMERCIALES"}
+          </p>
+          <h1>{isEn ? "Customers" : "Clientes"}</h1>
+          <p className="muted">
+            {isEn
+              ? "Manage contacts linked to your quotes and orders."
+              : "Administra contactos asociados a pedidos."}
+          </p>
         </div>
-        <button className="button primary" onClick={startCreate}>
+        <button className="button primary" onClick={startCreate} type="button">
           <Plus size={17} />
-          Nuevo cliente
+          {isEn ? "New customer" : "Nuevo cliente"}
         </button>
       </div>
       {errorMessage && (
@@ -130,24 +162,29 @@ export default function CustomersModule() {
       <section className="inventory-panel">
         <div className="panel-heading">
           <div>
-            <h2>Directorio de clientes</h2>
+            <h2>{isEn ? "Customer directory" : "Directorio de clientes"}</h2>
             <p className="muted">
-              Los registros antiguos sin autorización registrada requieren
-              confirmación antes de reutilizarse en nuevos pedidos.
+              {isEn
+                ? "Legacy records without documented consent require confirmation before reusing in new orders."
+                : "Los registros antiguos sin autorización registrada requieren confirmación antes de reutilizarse en nuevos pedidos."}
             </p>
           </div>
         </div>
         {loading ? (
           <div className="empty-state">
             <span className="spinner" />
-            Cargando clientes…
+            {isEn ? "Loading customers…" : "Cargando clientes…"}
           </div>
         ) : customers.length === 0 ? (
           <div className="empty-state">
             <UserRound size={30} />
-            <strong>Sin clientes registrados</strong>
+            <strong>
+              {isEn ? "No customers yet" : "Sin clientes registrados"}
+            </strong>
             <span>
-              Agrega un cliente desde aquí o directamente al crear un pedido.
+              {isEn
+                ? "Add a customer here or directly when creating an order."
+                : "Agrega un cliente desde aquí o directamente al crear un pedido."}
             </span>
           </div>
         ) : (
@@ -155,10 +192,10 @@ export default function CustomersModule() {
             <table>
               <thead>
                 <tr>
-                  <th>Nombre</th>
-                  <th>Correo</th>
-                  <th>Teléfono</th>
-                  <th>Autorización de datos</th>
+                  <th>{isEn ? "Name" : "Nombre"}</th>
+                  <th>{isEn ? "Email" : "Correo"}</th>
+                  <th>{isEn ? "Phone" : "Teléfono"}</th>
+                  <th>{isEn ? "Data consent" : "Autorización de datos"}</th>
                   <th />
                 </tr>
               </thead>
@@ -172,20 +209,22 @@ export default function CustomersModule() {
                     <td>{customer.phone || "—"}</td>
                     <td>
                       {customer.privacy_consent_status === "granted"
-                        ? `Autorizó · ${consentMethodLabels[customer.privacy_consent_method] ?? "Registrada"}`
-                        : "Pendiente de autorización"}
+                        ? `${isEn ? "Granted" : "Autorizó"} · ${consentMethodLabels[customer.privacy_consent_method] ?? (isEn ? "Recorded" : "Registrada")}`
+                        : isEn
+                          ? "Consent pending"
+                          : "Pendiente de autorización"}
                       {customer.privacy_consent_at && (
                         <small className="consent-date">
-                          {new Date(
-                            customer.privacy_consent_at,
-                          ).toLocaleString("es-CO")}
+                          {new Date(customer.privacy_consent_at).toLocaleString(
+                            isEn ? "en-US" : "es-CO",
+                          )}
                         </small>
                       )}
                     </td>
                     <td>
                       <div className="row-actions">
                         <button
-                          aria-label={`Editar ${customer.name}`}
+                          aria-label={`${isEn ? "Edit" : "Editar"} ${customer.name}`}
                           className="icon-button"
                           onClick={() => startEdit(customer)}
                           type="button"
@@ -193,7 +232,7 @@ export default function CustomersModule() {
                           <Pencil size={15} />
                         </button>
                         <button
-                          aria-label={`Eliminar ${customer.name}`}
+                          aria-label={`${isEn ? "Delete" : "Eliminar"} ${customer.name}`}
                           className="icon-button danger-icon"
                           onClick={() => {
                             void handleDelete(customer);
@@ -216,7 +255,8 @@ export default function CustomersModule() {
           className="modal-backdrop"
           role="presentation"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget && !busy) setShowForm(false);
+            if (event.target === event.currentTarget && !busy)
+              setShowForm(false);
           }}
         >
           <section
@@ -227,13 +267,19 @@ export default function CustomersModule() {
           >
             <div className="modal-heading">
               <div>
-                <p className="eyebrow">CLIENTES</p>
+                <p className="eyebrow">{isEn ? "CUSTOMERS" : "CLIENTES"}</p>
                 <h2 id="customer-form-title">
-                  {editing ? "Editar cliente" : "Nuevo cliente"}
+                  {editing
+                    ? isEn
+                      ? "Edit customer"
+                      : "Editar cliente"
+                    : isEn
+                      ? "New customer"
+                      : "Nuevo cliente"}
                 </h2>
               </div>
               <button
-                aria-label="Cerrar"
+                aria-label={isEn ? "Close" : "Cerrar"}
                 className="icon-button"
                 onClick={() => setShowForm(false)}
                 type="button"
@@ -248,13 +294,12 @@ export default function CustomersModule() {
               }}
             >
               <p className="message info">
-                Guarda solo los datos necesarios. Antes de continuar, informa
-                al cliente para qué se usarán y confirma su autorización. Esta
-                versión registra nombre, correo y teléfono para cotizaciones,
-                pedidos y comunicaciones relacionadas.
+                {isEn
+                  ? "Store only the necessary contact details and confirm the customer authorized their use for quotes, orders, and related updates."
+                  : "Guarda solo los datos necesarios. Antes de continuar, informa al cliente para qué se usarán y confirma su autorización."}
               </p>
               <label>
-                Nombre
+                {isEn ? "Name" : "Nombre"}
                 <input
                   autoFocus
                   maxLength={120}
@@ -269,7 +314,7 @@ export default function CustomersModule() {
                 />
               </label>
               <label>
-                Correo electrónico
+                {isEn ? "Email" : "Correo electrónico"}
                 <input
                   autoComplete="email"
                   onChange={(event) =>
@@ -283,7 +328,7 @@ export default function CustomersModule() {
                 />
               </label>
               <label>
-                Teléfono
+                {isEn ? "Phone" : "Teléfono"}
                 <input
                   autoComplete="tel"
                   onChange={(event) =>
@@ -307,11 +352,14 @@ export default function CustomersModule() {
                   required
                   type="checkbox"
                 />
-                Confirmo que el cliente autorizó el tratamiento de estos datos
-                y recibió la información sobre su uso.
+                {isEn
+                  ? "I confirm the customer authorized storing these contact details."
+                  : "Confirmo que el cliente autorizó el tratamiento de estos datos y recibió la información sobre su uso."}
               </label>
               <label>
-                Medio por el que se obtuvo la autorización
+                {isEn
+                  ? "How consent was obtained"
+                  : "Medio por el que se obtuvo la autorización"}
                 <select
                   onChange={(event) =>
                     setForm({
@@ -341,14 +389,20 @@ export default function CustomersModule() {
                   onClick={() => setShowForm(false)}
                   type="button"
                 >
-                  Cancelar
+                  {isEn ? "Cancel" : "Cancelar"}
                 </button>
                 <button
                   className="button primary"
                   disabled={busy}
                   type="submit"
                 >
-                  {busy ? "Guardando…" : "Guardar cliente"}
+                  {busy
+                    ? isEn
+                      ? "Saving…"
+                      : "Guardando…"
+                    : isEn
+                      ? "Save customer"
+                      : "Guardar cliente"}
                 </button>
               </div>
             </form>
