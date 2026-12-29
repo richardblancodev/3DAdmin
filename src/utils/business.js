@@ -352,6 +352,42 @@ export function formatPercent(value, digits = 1) {
   return `${safeValue.toFixed(digits)}%`;
 }
 
+export function evaluateCompanySubscription(
+  subscription,
+  { isPlatformAdmin = false, now = new Date() } = {},
+) {
+  if (!subscription) {
+    return {
+      isExpired: false,
+      planType: "founder",
+      subscriptionStatus: "active",
+      accessExpiresAt: null,
+    };
+  }
+  const planType = subscription.plan_type || "founder";
+  const subscriptionStatus = subscription.subscription_status || "active";
+  const accessExpiresAt = subscription.access_expires_at || null;
+
+  let isExpired = false;
+  if (!isPlatformAdmin) {
+    if (subscriptionStatus !== "active") {
+      isExpired = true;
+    } else if (planType !== "founder" && accessExpiresAt) {
+      const expiresMs = new Date(accessExpiresAt).getTime();
+      if (Number.isFinite(expiresMs) && expiresMs <= now.getTime()) {
+        isExpired = true;
+      }
+    }
+  }
+
+  return {
+    isExpired,
+    planType,
+    subscriptionStatus,
+    accessExpiresAt,
+  };
+}
+
 export function normalizeOrderFilaments(order) {
   const qty = Math.max(1, Number(order?.quantity) || 1);
   const rows = Array.isArray(order?.order_filaments)

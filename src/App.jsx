@@ -38,6 +38,7 @@ import { useI18n } from "./i18n";
 import appLogo from "./image/3D Admin Logo.svg";
 import { isSupabaseConfigured, supabase } from "./lib/supabase";
 import { getFilamentRolls } from "./services/inventory";
+import { evaluateCompanySubscription } from "./utils/business";
 
 function isPasswordSetupLink() {
   const parameters = new URLSearchParams(
@@ -47,7 +48,7 @@ function isPasswordSetupLink() {
 }
 
 export default function App() {
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
   const [session, setSession] = useState(null);
   const [authLoading, setAuthLoading] = useState(isSupabaseConfigured);
   const [passwordSetupRequired, setPasswordSetupRequired] = useState(
@@ -55,6 +56,7 @@ export default function App() {
   );
   const [accessLoading, setAccessLoading] = useState(false);
   const [accessContext, setAccessContext] = useState(null);
+  const [companySubscription, setCompanySubscription] = useState(null);
   const [rolls, setRolls] = useState([]);
   const [loadingRolls, setLoadingRolls] = useState(false);
   const [loadError, setLoadError] = useState("");
@@ -62,13 +64,30 @@ export default function App() {
   const [orderDraft, setOrderDraft] = useState(null);
   const companyRequestId = useRef(0);
 
+  const loadCompanySubscription = useCallback(async (companyId) => {
+    if (!supabase || !companyId) return null;
+    const { data, error } = await supabase
+      .from("companies")
+      .select("id, name, plan_type, subscription_status, access_expires_at")
+      .eq("id", companyId)
+      .maybeSingle();
+    if (error) {
+      return null;
+    }
+    return data ?? null;
+  }, []);
+
   const refreshAccessContext = useCallback(async () => {
     if (!supabase) throw new Error("Supabase no está configurado.");
     const { data, error } = await supabase.rpc("get_current_access_context");
     if (error) {
       throw new Error(`No se pudo verificar el acceso: ${error.message}`);
     }
+    const nextSubscription = data?.active_company_id
+      ? await loadCompanySubscription(data.active_company_id)
+      : null;
     setAccessContext(data);
+    setCompanySubscription(nextSubscription);
     setActiveModule(
       data?.is_platform_admin && !data?.active_company_id
         ? "admin"
@@ -78,7 +97,7 @@ export default function App() {
     setRolls([]);
     setOrderDraft(null);
     return data;
-  }, []);
+  }, [loadCompanySubscription]);
   useEffect(() => {
     if (!supabase) return;
     supabase.auth
@@ -113,6 +132,7 @@ export default function App() {
   useEffect(() => {
     if (!session) {
       setAccessContext(null);
+      setCompanySubscription(null);
       setAccessLoading(false);
       return;
     }
@@ -120,15 +140,21 @@ export default function App() {
     setAccessLoading(true);
     supabase
       .rpc("get_current_access_context")
-      .then(({ data, error }) => {
+      .then(async ({ data, error }) => {
         if (!active) return;
         if (error) {
           setLoadError(`No se pudo verificar el acceso: ${error.message}`);
           setAccessContext(null);
+          setCompanySubscription(null);
           return;
         }
+        const nextSubscription = data?.active_company_id
+          ? await loadCompanySubscription(data.active_company_id)
+          : null;
+        if (!active) return;
         setLoadError("");
         setAccessContext(data);
+        setCompanySubscription(nextSubscription);
         if (data?.is_platform_admin && !data?.active_company_id) {
           setActiveModule("admin");
         } else {
@@ -143,15 +169,15 @@ export default function App() {
             : "No se pudo verificar el acceso.",
         );
         setAccessContext(null);
+        setCompanySubscription(null);
       })
       .finally(() => {
         if (active) setAccessLoading(false);
       });
-    const activeRolls = rolls.filter((roll) => roll.status !== "archived");
-  return () => {
+    return () => {
       active = false;
     };
-  }, [session?.user.id]);
+  }, [session?.user.id, loadCompanySubscription]);
 
   const loadRolls = useCallback(async () => {
     if (!session || !accessContext?.active_company_id) return;
@@ -293,6 +319,71 @@ export default function App() {
       </main>
     );
   }
+  const subscriptionState = evaluateCompanySubscription(companySubscription, {
+    isPlatformAdmin: Boolean(accessContext.is_platform_admin),
+  });
+
+  if (accessContext.active_company_id && subscriptionState.isExpired) {
+    const expiredDateText = subscriptionState.accessExpiresAt
+      ? new Date(subscriptionState.accessExpiresAt).toLocaleDateString(
+          lang === "en" ? "en-US" : "es-CO",
+          { year: "numeric", month: "short", day: "numeric" },
+        )
+      : null;
+    const isCancelled = subscriptionState.subscriptionStatus === "cancelled";
+
+    return (
+      <main className="setup-page">
+        <section className="setup-card">
+          <div className="auth-lang-row">
+            <LanguageSwitcher compact />
+          </div>
+          <p className="eyebrow">{t("subscription.expiredEyebrow")}</p>
+          <h1>
+            {isCancelled
+              ? t("subscription.cancelledTitle")
+              : t("subscription.expiredTitle")}
+          </h1>
+          <p className="muted">{t("subscription.expiredBody")}</p>
+          {accessContext.active_company_name && (
+            <p className="message info">
+              <strong>{accessContext.active_company_name}</strong>
+              {expiredDateText
+                ? ` · ${t("subscription.expiredDateLabel")} ${expiredDateText}`
+                : ""}
+            </p>
+          )}
+          <div className="form-actions" style={{ marginTop: 18 }}>
+            <a
+              className="button primary"
+              href="https://3d-admin-lp.vercel.app/#pricing"
+              rel="noopener noreferrer"
+              target="_blank"
+            >
+              {t("subscription.renewPlan")}
+            </a>
+            <button
+              className="button secondary"
+              onClick={() => void handleSignOut()}
+              type="button"
+            >
+              {t("common.signOut")}
+            </button>
+          </div>
+        </section>
+      </main>
+    );
+  }
+
+  const planLabels = {
+    founder: t("subscription.planFounder"),
+    monthly: t("subscription.planMonthly"),
+    annual: t("subscription.planAnnual"),
+    trial: t("subscription.planTrial"),
+  };
+  const planBadgeText =
+    planLabels[subscriptionState.planType] ?? t("subscription.planFounder");
+
   const moduleTitles = {
     dashboard: t("titles.dashboard"),
     inventory: t("titles.inventory"),
@@ -473,6 +564,11 @@ export default function App() {
           </div>
           <div className="topbar-status">
             <LanguageSwitcher compact />
+            {accessContext.active_company_id && companySubscription && (
+              <span className="plan-pill" title={t("subscription.currentPlanLabel")}>
+                {planBadgeText}
+              </span>
+            )}
             {accessContext.active_company_name && (
               <span className="active-company">
                 <Building2 size={15} />
@@ -534,7 +630,10 @@ export default function App() {
           {activeModule === "reports" && <ReportsModule />}
           {activeModule === "fiscal" && <FiscalModule />}
           {activeModule === "settings" && (
-            <SettingsModule accessContext={accessContext} />
+            <SettingsModule
+              accessContext={accessContext}
+              companySubscription={companySubscription}
+            />
           )}
         </section>
       </main>

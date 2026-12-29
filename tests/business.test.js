@@ -5,6 +5,7 @@ import {
   calculateMultiFilamentCost,
   defaultWorkshopSettings,
   estimatePrintCost,
+  evaluateCompanySubscription,
   formatCurrency,
   nonNegativeNumber,
   normalizeOrderFilaments,
@@ -258,5 +259,74 @@ test("translate supports Spanish, English, and variable interpolation", () => {
   assert.equal(
     translate("es", "settings.defaultTaxRate", { taxLabel: "IVA" }),
     "Tarifa predeterminada de IVA (%)",
+  );
+});
+
+test("evaluateCompanySubscription handles founder, active, expired, cancelled, and platform_admin", () => {
+  const now = new Date("2026-12-28T12:00:00Z");
+
+  // Founder never expires while active, even if access_expires_at is in the past
+  assert.equal(
+    evaluateCompanySubscription(
+      {
+        plan_type: "founder",
+        subscription_status: "active",
+        access_expires_at: "2020-01-01T00:00:00Z",
+      },
+      { now },
+    ).isExpired,
+    false,
+  );
+
+  // Active monthly with future expiration is not expired
+  assert.equal(
+    evaluateCompanySubscription(
+      {
+        plan_type: "monthly",
+        subscription_status: "active",
+        access_expires_at: "2027-01-15T00:00:00Z",
+      },
+      { now },
+    ).isExpired,
+    false,
+  );
+
+  // Active monthly with past expiration IS expired
+  assert.equal(
+    evaluateCompanySubscription(
+      {
+        plan_type: "monthly",
+        subscription_status: "active",
+        access_expires_at: "2026-12-01T00:00:00Z",
+      },
+      { now },
+    ).isExpired,
+    true,
+  );
+
+  // Cancelled or expired status is expired even for founder
+  assert.equal(
+    evaluateCompanySubscription(
+      {
+        plan_type: "founder",
+        subscription_status: "cancelled",
+        access_expires_at: null,
+      },
+      { now },
+    ).isExpired,
+    true,
+  );
+
+  // Platform admin is never blocked
+  assert.equal(
+    evaluateCompanySubscription(
+      {
+        plan_type: "monthly",
+        subscription_status: "expired",
+        access_expires_at: "2020-01-01T00:00:00Z",
+      },
+      { isPlatformAdmin: true, now },
+    ).isExpired,
+    false,
   );
 });

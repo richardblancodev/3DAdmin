@@ -53,7 +53,10 @@ const countryPresets = [
   { id: "GB", labelEs: "Reino Unido (GBP · VAT 20%)", labelEn: "United Kingdom (GBP · VAT 20%)", currency_code: "GBP", locale: "en-GB", tax_label: "VAT", default_vat_rate: 0.2 },
 ];
 
-export default function SettingsModule({ accessContext = null }) {
+export default function SettingsModule({
+  accessContext = null,
+  companySubscription = null,
+}) {
   const { lang, t } = useI18n();
   const roleLabels = {
     owner: t("settings.roleOwner"),
@@ -231,6 +234,22 @@ export default function SettingsModule({ accessContext = null }) {
     }
   }
 
+  const planLabels = {
+    founder: t("subscription.planFounder"),
+    monthly: t("subscription.planMonthly"),
+    annual: t("subscription.planAnnual"),
+    trial: t("subscription.planTrial"),
+  };
+  const planType = companySubscription?.plan_type || "founder";
+  const subStatus = companySubscription?.subscription_status || "active";
+  const expiresAt = companySubscription?.access_expires_at || null;
+  const formattedExpiry = expiresAt
+    ? new Date(expiresAt).toLocaleDateString(
+        lang === "en" ? "en-US" : "es-CO",
+        { year: "numeric", month: "long", day: "numeric" },
+      )
+    : null;
+
   return (
     <section className="module-page">
       <div className="page-heading">
@@ -240,6 +259,19 @@ export default function SettingsModule({ accessContext = null }) {
           <p className="muted">{t("settings.subtitle")}</p>
         </div>
       </div>
+      {companySubscription && (
+        <div className="message info plan-summary-banner">
+          <strong>{t("subscription.currentPlanLabel")}:</strong>{" "}
+          <span>{planLabels[planType] ?? planType}</span> ·{" "}
+          <span>
+            {planType === "founder"
+              ? t("subscription.noExpiration")
+              : formattedExpiry
+                ? t("subscription.expiresOn", { date: formattedExpiry })
+                : t(`subscription.status${subStatus.charAt(0).toUpperCase()}${subStatus.slice(1)}`)}
+          </span>
+        </div>
+      )}
       {!canManageAdmin && (
         <p className="message info">
           {lang === "en"
